@@ -20,6 +20,8 @@ import android.widget.TextView
 import com.rigsby.operator.accessibility.RigsbyAccessibilityService
 import com.rigsby.operator.security.PairingStore
 import com.rigsby.operator.security.RigsbyCrypto
+import com.rigsby.operator.security.UnlockPatternStore
+import com.rigsby.operator.ui.PatternSetupActivity
 import com.rigsby.operator.server.OperatorLog
 import com.rigsby.operator.server.OperatorService
 import java.net.Inet4Address
@@ -29,6 +31,7 @@ import java.net.NetworkInterface
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var pairing: PairingStore
+    private lateinit var unlockStore: UnlockPatternStore
 
     private lateinit var statusText: TextView
     private lateinit var pairingCodeText: TextView
@@ -45,6 +48,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pairing = PairingStore.get(this)
+        unlockStore = UnlockPatternStore.get(this)
         setContentView(buildLayout())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -89,6 +93,14 @@ class MainActivity : Activity() {
         }
         column.addView(serverButton)
         column.addView(button("Pair a laptop") { confirmPairing() })
+        column.addView(button("Set unlock pattern") {
+            startActivity(Intent(this, PatternSetupActivity::class.java))
+        })
+        column.addView(button("Apps allowed to use the pattern") { editAllowedApps() })
+        column.addView(button("Clear unlock pattern") {
+            unlockStore.clear()
+            refresh()
+        })
         column.addView(button("Unpair") {
             pairing.unpair()
             pairingCodeText.text = ""
@@ -142,6 +154,27 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun editAllowedApps() {
+        val field = android.widget.EditText(this).apply {
+            setText(unlockStore.allowedApps().sorted().joinToString("\n"))
+            hint = "com.azure.authenticator"
+            typeface = Typeface.MONOSPACE
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Apps allowed to use the pattern")
+            .setMessage(
+                "Besides the lock screen, Rigsby may enter your pattern only in the unlock prompt of these apps " +
+                    "(one package name per line), and only after you approve on the laptop each time.",
+            )
+            .setView(field)
+            .setPositiveButton("Save") { _, _ ->
+                unlockStore.setAllowedApps(field.text.split('\n', ',', ' ').toSet())
+                refresh()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun startPairing() {
         val code = RigsbyCrypto.generatePairingCode()
         pairingCodeText.text = "Deriving key…"
@@ -165,7 +198,15 @@ class MainActivity : Activity() {
         val paired = pairing.keyId()?.let { "yes (fingerprint $it)" } ?: "no"
         val last = OperatorLog.lastRequestAtMs.takeIf { it > 0 }
             ?.let { "${(System.currentTimeMillis() - it) / 1000}s ago" } ?: "never"
-        statusText.text = "Accessibility: $accessibility\nServer: $server\nPaired: $paired\nLast command: $last"
+        val pattern = when {
+            !unlockStore.isSaved() -> "not set"
+            unlockStore.isPaused() -> "PAUSED after a failed unlock; set it again"
+            else -> unlockStore.allowedApps().let { apps ->
+                if (apps.isEmpty()) "saved (lock screen only)" else "saved (lock screen + ${apps.sorted().joinToString()})"
+            }
+        }
+        statusText.text = "Accessibility: $accessibility\nServer: $server\nPaired: $paired\n" +
+            "Unlock pattern: $pattern\nLast command: $last"
         serverButton.text = if (OperatorService.running) "Stop operator" else "Start operator"
         logText.text = OperatorLog.snapshot().joinToString("\n")
     }
