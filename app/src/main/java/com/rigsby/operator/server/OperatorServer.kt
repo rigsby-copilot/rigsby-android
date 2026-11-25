@@ -6,6 +6,9 @@ import com.rigsby.operator.accessibility.RigsbyAccessibilityService
 import com.rigsby.operator.accessibility.UiTreeDumper
 import com.rigsby.operator.apps.AppLauncher
 import com.rigsby.operator.device.DeviceInfo
+import com.rigsby.operator.device.LockState
+import com.rigsby.operator.input.LockScreenUnlocker
+import com.rigsby.operator.security.UnlockPatternStore
 import com.rigsby.operator.input.InputController
 import com.rigsby.operator.models.ApiException
 import com.rigsby.operator.models.Responses
@@ -113,6 +116,20 @@ class OperatorServer(
 
     private fun route(path: String, req: JSONObject): RouteResult = when (path) {
         "/device/info" -> RouteResult.Json(DeviceInfo.collect(context))
+        "/device/lock_state" -> RouteResult.Json(LockState.collect(context))
+        "/device/unlock" -> {
+            val unlocker = LockScreenUnlocker(RigsbyAccessibilityService.require(), UnlockPatternStore.get(context))
+            val result = when (val target = req.optString("target", "lock_screen")) {
+                "lock_screen" -> unlocker.unlockLockScreen().also {
+                    if (!it.optBoolean("already_unlocked")) OperatorLog.add("Unlocked the lock screen with the saved pattern")
+                }
+                "app_prompt" -> unlocker.unlockAppPrompt().also {
+                    OperatorLog.add("Entered the saved pattern in ${it.optString("app")}'s unlock prompt")
+                }
+                else -> throw ApiException("invalid_request", "Unknown unlock target '$target'")
+            }
+            RouteResult.Json(result)
+        }
         "/screen/capture" -> ScreenCapturer.capture(RigsbyAccessibilityService.require())
         "/ui/tree" -> RouteResult.Json(UiTreeDumper.dump(RigsbyAccessibilityService.require()))
         "/input/tap" -> {

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import com.rigsby.operator.models.ApiException
 import com.rigsby.operator.server.OperatorLog
 
@@ -21,7 +22,28 @@ class RigsbyAccessibilityService : AccessibilityService() {
         OperatorLog.add("Accessibility service connected")
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg == SYSTEM_UI) return
+        // Only app screens count (not the keyboard, toasts or system overlays). An activity is
+        // recognised from its class name, which avoids racing the window list as it updates.
+        if (isActivity(pkg, event.className?.toString()) ||
+            windows.firstOrNull { it.id == event.windowId }?.type == AccessibilityWindowInfo.TYPE_APPLICATION
+        ) {
+            rememberForeground(pkg)
+        }
+    }
+
+    private fun isActivity(pkg: String, className: String?): Boolean {
+        if (className.isNullOrEmpty()) return false
+        return try {
+            packageManager.getActivityInfo(ComponentName(pkg, className), 0)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
 
     override fun onInterrupt() = Unit
 
@@ -46,9 +68,31 @@ class RigsbyAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        private const val SYSTEM_UI = "com.android.systemui"
+
         @Volatile
         var instance: RigsbyAccessibilityService? = null
             private set
+
+        private const val RECENT_APPS = 5
+        private val recentApps = ArrayDeque<String>()
+
+        @Synchronized
+        private fun rememberForeground(pkg: String) {
+            recentApps.remove(pkg)
+            recentApps.addFirst(pkg)
+            while (recentApps.size > RECENT_APPS) recentApps.removeLast()
+        }
+
+        /**
+         * The most recent foreground app not in [excluding]. Used to tell which app a system or
+         * vendor prompt (e.g. Samsung's biometric app) was shown for: the prompt host is excluded.
+         */
+        @Synchronized
+        fun recentForegroundApp(excluding: Set<String>): String? = recentApps.firstOrNull { it !in excluding }
+
+        @Synchronized
+        fun recentForegroundApps(): List<String> = recentApps.toList()
 
         fun require(): RigsbyAccessibilityService =
             instance ?: throw ApiException(

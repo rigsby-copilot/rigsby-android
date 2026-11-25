@@ -33,6 +33,18 @@ class InputController(private val service: AccessibilityService) {
         dispatch(path, durationMs)
     }
 
+    /** One continuous stroke through [points] (screen pixels). */
+    fun drawPath(points: List<Pair<Float, Float>>, durationMs: Long) {
+        require(points.size >= 2)
+        points.forEach { (x, y) -> validatePoint(x.toInt(), y.toInt()) }
+        validateDuration(durationMs)
+        val path = Path().apply {
+            moveTo(points[0].first, points[0].second)
+            points.drop(1).forEach { (x, y) -> lineTo(x, y) }
+        }
+        dispatch(path, durationMs)
+    }
+
     fun back() = globalAction(AccessibilityService.GLOBAL_ACTION_BACK, "back")
 
     fun home() = globalAction(AccessibilityService.GLOBAL_ACTION_HOME, "home")

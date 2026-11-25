@@ -30,6 +30,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.PatternSetupActivity"
+            android:excludeFromRecents="true"
+            android:exported="false" />
+
         <service
             android:name=".server.OperatorService"
             android:exported="false"
