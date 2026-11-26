@@ -148,6 +148,17 @@ class OperatorServer(
             )
             RouteResult.Json(JSONObject())
         }
+        "/input/double_tap" -> {
+            val x = req.requireInt("x")
+            val y = req.requireInt("y")
+            input().doubleTap(x, y)
+            RouteResult.Json(JSONObject().put("x", x).put("y", y))
+        }
+        "/device/lock" -> {
+            input().lockScreen()
+            OperatorLog.add("Locked the phone")
+            RouteResult.Json(JSONObject())
+        }
         "/input/back" -> { input().back(); RouteResult.Json(JSONObject()) }
         "/input/home" -> { input().home(); RouteResult.Json(JSONObject()) }
         "/input/text" -> {

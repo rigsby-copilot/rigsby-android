@@ -45,6 +45,25 @@ class InputController(private val service: AccessibilityService) {
         dispatch(path, durationMs)
     }
 
+    /** Two quick taps at one point, sent as one gesture so apps see a double tap. */
+    fun doubleTap(x: Int, y: Int) {
+        validatePoint(x, y)
+        val point = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(point, 0, DOUBLE_TAP_PRESS_MS))
+            .addStroke(GestureDescription.StrokeDescription(point, DOUBLE_TAP_SECOND_AT_MS, DOUBLE_TAP_PRESS_MS))
+            .build()
+        dispatch(gesture, DOUBLE_TAP_SECOND_AT_MS + DOUBLE_TAP_PRESS_MS)
+    }
+
+    /** Turns the screen off and locks the phone, like pressing the power button (Android 9+). */
+    fun lockScreen() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            throw ApiException("unsupported", "Locking the phone needs Android 9+")
+        }
+        globalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN, "lock screen")
+    }
+
     fun back() = globalAction(AccessibilityService.GLOBAL_ACTION_BACK, "back")
 
     fun home() = globalAction(AccessibilityService.GLOBAL_ACTION_HOME, "home")
@@ -100,9 +119,15 @@ class InputController(private val service: AccessibilityService) {
     }
 
     private fun dispatch(path: Path, durationMs: Long) {
-        val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs))
-            .build()
+        dispatch(
+            GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs))
+                .build(),
+            durationMs,
+        )
+    }
+
+    private fun dispatch(gesture: GestureDescription, durationMs: Long) {
         val done = CountDownLatch(1)
         val completed = AtomicBoolean(false)
         val accepted = service.dispatchGesture(
@@ -128,5 +153,9 @@ class InputController(private val service: AccessibilityService) {
 
     companion object {
         const val MAX_GESTURE_MS = 10_000L
+
+        // Well inside Android's double-tap window (ViewConfiguration: 40-300 ms between taps).
+        const val DOUBLE_TAP_PRESS_MS = 40L
+        const val DOUBLE_TAP_SECOND_AT_MS = 140L
     }
 }
