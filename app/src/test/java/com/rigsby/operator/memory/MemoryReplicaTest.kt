@@ -83,4 +83,33 @@ class MemoryReplicaTest {
         assertEquals(before, phone.head())
         assertEquals("- base\n", phone.read())
     }
+
+    @Test
+    fun notesAreReadLikeTheLaptopsReadThem() {
+        assertEquals(
+            listOf("bounce", "hello", "tea, not coffee"),
+            MemoryReplica.notesOf("# Rigsby\n\nbounce\n- hello\n* tea, not coffee\n<!-- c -->\n-\n"),
+        )
+    }
+
+    @Test
+    fun historyListsChangesNewestFirstWithMerges() {
+        val a = laptop("a")
+        commit(a, "- one\n")
+        git(a, "checkout", "-q", "-b", "side")
+        commit(a, "- one\n- side\n")
+        git(a, "checkout", "-q", "main")
+        commit(a, "- zero\n- one\n")
+        git(a, "merge", "-q", "--no-edit", "-m", "Merge memory from another device", "side")
+        val phone = MemoryReplica(File(root, "phone"))
+        assertEquals(emptyList<MemoryReplica.Change>(), phone.history())
+        phone.apply(bundleOf(a))
+        val history = phone.history()
+        assertEquals(4, history.size)
+        assertEquals("Merge memory from another device", history.first().message)
+        assertEquals(true, history.first().merge)
+        assertEquals(git(a, "rev-parse", "--short=7", "HEAD"), history.first().id)
+        assertEquals("t", history.first().device)
+        assertEquals(listOf("one", "side", "zero").sorted(), MemoryReplica.notesOf(phone.read()).sorted())
+    }
 }
