@@ -34,5 +34,8 @@ android {
 dependencies {
     // WebSocket client for the connection to the Rigsby server.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Git, for the phone's replica of Rigsby's memory (memory/MemoryReplica.kt). 5.13 is the last line
+    // that targets Java 8 APIs, which Android provides.
+    implementation("org.eclipse.jgit:org.eclipse.jgit:5.13.3.202401111512-r")
     testImplementation("junit:junit:4.13.2")
 }

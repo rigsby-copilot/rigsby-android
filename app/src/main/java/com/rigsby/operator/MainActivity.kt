@@ -17,17 +17,19 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.util.Optional
 import com.rigsby.operator.accessibility.RigsbyAccessibilityService
 import com.rigsby.operator.security.PairingStore
 import com.rigsby.operator.security.RigsbyCrypto
 import com.rigsby.operator.security.UnlockPatternStore
 import com.rigsby.operator.ui.PatternSetupActivity
+import com.rigsby.operator.server.Enrollment
 import com.rigsby.operator.server.OperatorLog
 import com.rigsby.operator.server.OperatorService
 import com.rigsby.operator.server.ServerConfig
 import com.rigsby.operator.server.ServerLink
 
-/** Status, pairing and start/stop controls. The phone never decides anything here. */
+/** Status, sign-in and start/stop controls. The phone never decides anything here. */
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var pairing: PairingStore
@@ -93,7 +95,7 @@ class MainActivity : Activity() {
         }
         column.addView(serverButton)
         column.addView(button("Server URL") { editServerUrl() })
-        column.addView(button("Pair with server") { confirmPairing() })
+        column.addView(button("Sign in with email") { signIn() })
         column.addView(button("Set unlock pattern") {
             startActivity(Intent(this, PatternSetupActivity::class.java))
         })
@@ -102,18 +104,17 @@ class MainActivity : Activity() {
             unlockStore.clear()
             refresh()
         })
-        column.addView(button("Unpair") {
+        column.addView(button("Sign out") {
             pairing.unpair()
             pairingCodeText.text = ""
+            OperatorService.link?.reconnect()
             refresh()
         })
 
         pairingCodeText = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
-            typeface = Typeface.MONOSPACE
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             gravity = Gravity.CENTER
             setPadding(0, dp(16), 0, dp(16))
-            setTextIsSelectable(true)
         }
         column.addView(pairingCodeText)
 
@@ -141,17 +142,67 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun confirmPairing() {
-        val message = if (pairing.isPaired()) {
-            "This replaces the current pairing. The server will refuse this phone until you enter the new code there."
-        } else {
-            "A one-time code will be shown. Enter it on the server with `rigsby-server pair phone`."
+    /** Email -> the server emails a 6-digit code -> type it -> the phone and server derive a shared key. */
+    private fun signIn() {
+        val url = ServerConfig.get(this).url()
+        if (url == null) {
+            AlertDialog.Builder(this).setMessage("Set the server URL first.").setPositiveButton("OK", null).show()
+            return
+        }
+        val field = android.widget.EditText(this).apply {
+            setText(pairing.email().orEmpty())
+            hint = "you@example.com"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            isSingleLine = true
         }
         AlertDialog.Builder(this)
-            .setTitle("Pair with the Rigsby server?")
-            .setMessage(message)
-            .setPositiveButton("Show code") { _, _ -> startPairing() }
+            .setTitle("Sign in with email")
+            .setMessage("The server emails a 6-digit code to this address if it is on its profile.")
+            .setView(field)
+            .setPositiveButton("Send code") { _, _ -> runSignIn(url, field.text.toString().trim()) }
             .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun runSignIn(url: String, email: String) {
+        pairingCodeText.text = "Asking the server for a code…"
+        val answers = java.util.concurrent.LinkedBlockingQueue<Optional<String>>()
+        Thread {
+            val result = runCatching {
+                Enrollment(url, email, "${Build.MANUFACTURER} ${Build.MODEL}").run(
+                    onCodeSent = { runOnUiThread { pairingCodeText.text = "Check $email for the code." } },
+                    askCode = { error ->
+                        runOnUiThread { askForCode(email, error, answers) }
+                        answers.take().orElse(null)
+                    },
+                )
+            }
+            runOnUiThread {
+                result.onSuccess { key ->
+                    pairing.save(key, email)
+                    pairingCodeText.text = "Signed in as $email (fingerprint ${RigsbyCrypto.keyId(key)})."
+                    OperatorService.link?.reconnect()
+                }.onFailure { e ->
+                    pairingCodeText.text = "Not signed in: ${e.message}"
+                }
+                refresh()
+            }
+        }.start()
+    }
+
+    private fun askForCode(email: String, error: String?, answers: java.util.concurrent.BlockingQueue<Optional<String>>) {
+        val field = android.widget.EditText(this).apply {
+            hint = "123456"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            isSingleLine = true
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Code from your email")
+            .setMessage(error ?: "Sent to $email from no-reply@rigsby.rahulbaradol.in. It expires in 10 minutes.")
+            .setView(field)
+            .setCancelable(false)
+            .setPositiveButton("Sign in") { _, _ -> answers.put(Optional.of(field.text.toString())) }
+            .setNegativeButton("Cancel") { _, _ -> answers.put(Optional.empty()) }
             .show()
     }
 
@@ -176,19 +227,6 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun startPairing() {
-        val code = RigsbyCrypto.generatePairingCode()
-        pairingCodeText.text = "Deriving key…"
-        Thread {
-            val keyId = pairing.pairWithCode(code)
-            runOnUiThread {
-                pairingCodeText.text = "$code\n\nfingerprint $keyId"
-                OperatorService.link?.reconnect()
-                refresh()
-            }
-        }.start()
-    }
-
     private fun refresh() {
         val accessibility = when {
             RigsbyAccessibilityService.instance != null -> "connected"
@@ -205,7 +243,7 @@ class MainActivity : Activity() {
                 ServerLink.State.NOT_SET_UP -> ServerLink.detail ?: "not set up"
             }
         }
-        val paired = pairing.keyId()?.let { "yes (fingerprint $it)" } ?: "no"
+        val paired = pairing.keyId()?.let { id -> "${pairing.email() ?: "yes"} (fingerprint $id)" } ?: "no"
         val last = OperatorLog.lastRequestAtMs.takeIf { it > 0 }
             ?.let { "${(System.currentTimeMillis() - it) / 1000}s ago" } ?: "never"
         val pattern = when {
@@ -215,7 +253,7 @@ class MainActivity : Activity() {
                 if (apps.isEmpty()) "saved (lock screen only)" else "saved (lock screen + ${apps.sorted().joinToString()})"
             }
         }
-        statusText.text = "Accessibility: $accessibility\nServer: $server\nPaired: $paired\n" +
+        statusText.text = "Accessibility: $accessibility\nServer: $server\nSigned in: $paired\n" +
             "Unlock pattern: $pattern\nLast command: $last"
         serverButton.text = if (OperatorService.running) "Stop operator" else "Start operator"
         logText.text = OperatorLog.snapshot().joinToString("\n")
@@ -225,7 +263,7 @@ class MainActivity : Activity() {
         val config = ServerConfig.get(this)
         val field = android.widget.EditText(this).apply {
             setText(config.url().orEmpty())
-            hint = "https://rigsby.example.com"
+            hint = "https://server.rigsby.rahulbaradol.in"
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             isSingleLine = true
         }
