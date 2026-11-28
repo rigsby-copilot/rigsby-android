@@ -32,6 +32,11 @@ fun JSONObject.requireInt(name: String): Int {
     return try { getInt(name) } catch (e: Exception) { throw ApiException("invalid_request", "Field '$name' must be an integer") }
 }
 
+fun JSONObject.requireLong(name: String): Long {
+    if (!has(name) || isNull(name)) throw ApiException("invalid_request", "Missing field '$name'")
+    return try { getLong(name) } catch (e: Exception) { throw ApiException("invalid_request", "Field '$name' must be an integer") }
+}
+
 fun JSONObject.requireString(name: String): String {
     val value = optString(name, "")
     if (value.isEmpty()) throw ApiException("invalid_request", "Missing field '$name'")
