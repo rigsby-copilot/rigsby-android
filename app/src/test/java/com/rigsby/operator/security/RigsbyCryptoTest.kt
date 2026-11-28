@@ -65,4 +65,16 @@ class RigsbyCryptoTest {
         assertFalse(guard.accept("n1", 10_000, nowMs = 10_200))
         assertFalse(guard.accept("n2", 5_000, nowMs = 10_200))
     }
+
+    // Connecting to the Rigsby server; vectors shared with laptop/tests/test_crypto.py.
+    @Test
+    fun connectProofsMatchServer() {
+        val key = RigsbyCrypto.deriveKey(code)
+        val challenge = RigsbyCrypto.b64(ByteArray(32) { it.toByte() })
+        assertEquals("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", challenge)
+        assertEquals("roKmCNUPxluAK3DFB2z1zp626pwgK1y3ilZ9pyaNKFY=", RigsbyCrypto.helloProof(key, "phone", challenge))
+        assertEquals("6UBIvPKPalLDfErDwHARyKTiBfi77ZLjthQ3iN27VWM=", RigsbyCrypto.welcomeProof(key, "phone", challenge))
+        assertTrue(RigsbyCrypto.proofsEqual("abc", "abc"))
+        assertFalse(RigsbyCrypto.proofsEqual("abc", "abd"))
+    }
 }

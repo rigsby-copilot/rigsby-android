@@ -2,7 +2,7 @@ package com.rigsby.operator.models
 
 import org.json.JSONObject
 
-/** A failed command. Reported to the laptop as `success: false` with this code and message. */
+/** A failed command. Reported to the Rigsby server as `success: false` with this code and message. */
 class ApiException(val code: String, override val message: String) : Exception(message)
 
 /** What a route handler returns. */

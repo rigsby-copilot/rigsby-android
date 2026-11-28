@@ -3,7 +3,7 @@ package com.rigsby.operator.security
 import android.content.Context
 
 /**
- * Holds the key shared with the paired laptop. Pairing a new laptop replaces the key,
+ * Holds the key shared with the paired Rigsby server. Pairing again replaces the key,
  * which revokes the previous one. The pairing code itself is never stored.
  */
 class PairingStore(context: Context) {

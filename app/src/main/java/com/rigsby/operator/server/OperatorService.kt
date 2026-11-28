@@ -11,16 +11,13 @@ import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
-import com.rigsby.operator.BuildConfigValues
 import com.rigsby.operator.MainActivity
-import java.io.IOException
 
 /**
- * Foreground service hosting the HTTP server, so the operator keeps answering while the
- * user (or the agent) switches to other apps.
+ * Foreground service holding the connection to the Rigsby server ([ServerLink]), so the operator
+ * keeps answering while the user (or the agent) switches apps or locks the screen.
  */
 class OperatorService : Service() {
-    private var server: OperatorServer? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -31,27 +28,21 @@ class OperatorService : Service() {
             return START_NOT_STICKY
         }
         goForeground()
-        if (server == null) {
-            try {
-                server = OperatorServer(applicationContext).also { it.start(SOCKET_TIMEOUT_MS, false) }
-                acquireWifiLock()
-                running = true
-                OperatorLog.add("Server listening on port ${BuildConfigValues.PORT}")
-            } catch (e: IOException) {
-                OperatorLog.add("Server failed to start: ${e.message}")
-                running = false
-                stopSelf()
-            }
+        if (link == null) {
+            link = ServerLink(applicationContext).also { it.start() }
+            acquireWifiLock()
+            running = true
+            OperatorLog.add("Operator started")
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
-        server?.stop()
-        server = null
+        link?.stop()
+        link = null
         wifiLock?.takeIf { it.isHeld }?.release()
         running = false
-        OperatorLog.add("Server stopped")
+        OperatorLog.add("Operator stopped")
         super.onDestroy()
     }
 
@@ -69,7 +60,7 @@ class OperatorService : Service() {
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
             .setContentTitle("Rigsby operator is running")
-            .setContentText("Your paired laptop can control this phone")
+            .setContentText("Your Rigsby server can control this phone")
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .setOngoing(true)
@@ -99,10 +90,13 @@ class OperatorService : Service() {
         private const val CHANNEL_ID = "rigsby_operator"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP = "com.rigsby.operator.STOP"
-        private const val SOCKET_TIMEOUT_MS = 30_000
-
         @Volatile
         var running: Boolean = false
+            private set
+
+        /** The live connection while the service runs; the screen asks it to reconnect after changes. */
+        @Volatile
+        var link: ServerLink? = null
             private set
 
         fun start(context: Context) {

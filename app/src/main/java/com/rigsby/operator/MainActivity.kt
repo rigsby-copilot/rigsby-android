@@ -24,8 +24,8 @@ import com.rigsby.operator.security.UnlockPatternStore
 import com.rigsby.operator.ui.PatternSetupActivity
 import com.rigsby.operator.server.OperatorLog
 import com.rigsby.operator.server.OperatorService
-import java.net.Inet4Address
-import java.net.NetworkInterface
+import com.rigsby.operator.server.ServerConfig
+import com.rigsby.operator.server.ServerLink
 
 /** Status, pairing and start/stop controls. The phone never decides anything here. */
 class MainActivity : Activity() {
@@ -92,7 +92,8 @@ class MainActivity : Activity() {
             handler.postDelayed({ refresh() }, 300)
         }
         column.addView(serverButton)
-        column.addView(button("Pair a laptop") { confirmPairing() })
+        column.addView(button("Server URL") { editServerUrl() })
+        column.addView(button("Pair with server") { confirmPairing() })
         column.addView(button("Set unlock pattern") {
             startActivity(Intent(this, PatternSetupActivity::class.java))
         })
@@ -142,12 +143,12 @@ class MainActivity : Activity() {
 
     private fun confirmPairing() {
         val message = if (pairing.isPaired()) {
-            "This replaces the current pairing. The previously paired laptop will stop working."
+            "This replaces the current pairing. The server will refuse this phone until you enter the new code there."
         } else {
-            "A one-time code will be shown. Enter it on your laptop with `rigsby pair`."
+            "A one-time code will be shown. Enter it on the server with `rigsby-server pair phone`."
         }
         AlertDialog.Builder(this)
-            .setTitle("Pair a laptop?")
+            .setTitle("Pair with the Rigsby server?")
             .setMessage(message)
             .setPositiveButton("Show code") { _, _ -> startPairing() }
             .setNegativeButton("Cancel", null)
@@ -182,6 +183,7 @@ class MainActivity : Activity() {
             val keyId = pairing.pairWithCode(code)
             runOnUiThread {
                 pairingCodeText.text = "$code\n\nfingerprint $keyId"
+                OperatorService.link?.reconnect()
                 refresh()
             }
         }.start()
@@ -193,8 +195,16 @@ class MainActivity : Activity() {
             RigsbyAccessibilityService.isEnabledInSettings(this) -> "enabled, waiting to connect"
             else -> "OFF: enable it in accessibility settings"
         }
-        val address = localIpv4() ?: "no Wi-Fi address"
-        val server = if (OperatorService.running) "running at $address:${BuildConfigValues.PORT}" else "stopped"
+        val url = ServerConfig.get(this).url()
+        val server = when {
+            !OperatorService.running -> "operator stopped"
+            else -> when (ServerLink.state) {
+                ServerLink.State.CONNECTED -> "connected to $url"
+                ServerLink.State.CONNECTING -> "connecting to $url…"
+                ServerLink.State.WAITING -> "not connected (${ServerLink.detail}); retrying"
+                ServerLink.State.NOT_SET_UP -> ServerLink.detail ?: "not set up"
+            }
+        }
         val paired = pairing.keyId()?.let { "yes (fingerprint $it)" } ?: "no"
         val last = OperatorLog.lastRequestAtMs.takeIf { it > 0 }
             ?.let { "${(System.currentTimeMillis() - it) / 1000}s ago" } ?: "never"
@@ -211,15 +221,29 @@ class MainActivity : Activity() {
         logText.text = OperatorLog.snapshot().joinToString("\n")
     }
 
-    private fun localIpv4(): String? = try {
-        NetworkInterface.getNetworkInterfaces().toList()
-            .filter { it.isUp && !it.isLoopback }
-            .sortedBy { if (it.name.startsWith("wlan")) 0 else 1 }
-            .flatMap { it.inetAddresses.toList() }
-            .firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
-            ?.hostAddress
-    } catch (e: Exception) {
-        null
+    private fun editServerUrl() {
+        val config = ServerConfig.get(this)
+        val field = android.widget.EditText(this).apply {
+            setText(config.url().orEmpty())
+            hint = "https://rigsby.example.com"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            isSingleLine = true
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Rigsby server URL")
+            .setMessage("The phone connects out to this address. On your home network it can be the laptop's address and port, e.g. 192.168.1.5:8770.")
+            .setView(field)
+            .setPositiveButton("Save") { _, _ ->
+                try {
+                    config.setUrl(field.text.toString())
+                    OperatorService.link?.reconnect()
+                } catch (e: IllegalArgumentException) {
+                    android.widget.Toast.makeText(this, e.message, android.widget.Toast.LENGTH_LONG).show()
+                }
+                refresh()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun button(label: String, onClick: () -> Unit) = Button(this).apply {

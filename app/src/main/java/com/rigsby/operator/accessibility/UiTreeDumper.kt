@@ -11,7 +11,7 @@ import org.json.JSONObject
 /**
  * Flattens the active window's accessibility tree into a list of visible, meaningful
  * elements (anything with text, a description, or an interaction). No interpretation:
- * the laptop decides what the elements mean.
+ * the Rigsby server decides what the elements mean.
  */
 object UiTreeDumper {
     private const val MAX_NODES = 500

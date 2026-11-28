@@ -34,7 +34,7 @@ class PatternSetupActivity : Activity() {
         })
         column.addView(TextView(this).apply {
             text = "Draw the pattern you use to unlock this phone. Nothing is shown while you draw; the phone " +
-                "vibrates on each dot. It is encrypted on this phone and never sent to your laptop. Rigsby only " +
+                "vibrates on each dot. It is encrypted on this phone and never sent off this phone. Rigsby only " +
                 "draws it on the lock screen, after you approve on the laptop."
             setPadding(0, dp(8), 0, dp(16))
         })

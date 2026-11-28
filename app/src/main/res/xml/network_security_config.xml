@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The operator connects out to the user's Rigsby server: wss:// behind Caddy in production, but
+  often plain ws:// to a laptop on the home network while testing (ws://192.168.x.x:8770). Every
+  command and reply is sealed with the pairing key either way, so cleartext is allowed. The app
+  makes no other outbound connections.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
