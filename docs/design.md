@@ -176,6 +176,15 @@ The device side of signing in (`rigsby_core/enroll.py`), pure JVM: P-256 key pai
 ### `memory/MemoryReplica.kt`
 The phone's copy of Rigsby's memory: a bare git repository (JGit 5.13) in the app's files directory, holding `memory.md` on branch `main`. The server syncs it like a laptop's repo, through the sealed commands `/memory/state` (head and commits), `/memory/bundle {exclude}` (a bundle of what a peer lacks), `/memory/apply {bundle}` and `/memory/read`. The phone never edits the memory and never merges: it fast-forwards, and reports history that diverged from it as `deferred` so a laptop merges it instead. It lets a new or long-offline laptop recover the whole history when no other laptop is online. `MemoryReplicaTest` checks it against bundles from the real `git` CLI, both ways.
 
+### `jobs/PhoneJobs.kt`, `jobs/JobsActivity.kt`
+Claude Code jobs from the phone. The phone keeps no jobs: they run on laptops with Claude Code. `PhoneJobs`
+holds one pending request (create, cancel or list) and nudges the server with a `jobs` event. The server
+fetches it with `/jobs/outbox` and answers with `/jobs/state` (every job on the laptops online, the
+laptops and whether they take jobs, and what happened). `/jobs/changed` updates one job, with a toast when
+a job the phone created ends. `JobsActivity` (the **Claude Code jobs** button) shows the list. **New job**
+asks for a prompt, a laptop (or any), a folder and when (now, in 1 or 3 hours, or at a time). Tapping a
+job shows its progress, result or error, with **Cancel job**.
+
 ### `server/Enrollment.kt`
 Runs `/ws/enroll` over OkHttp on a background thread: sends `start`, waits for `code_sent`, asks the UI for the code, sends `verify` proofs until the server answers `enrolled` (checking the server's proof) or ends the sign-in.
 

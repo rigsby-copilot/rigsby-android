@@ -119,6 +119,16 @@ class CommandHandler(private val context: Context) {
             com.rigsby.operator.clipboard.ClipboardShare.sent(context, to, req.optString("error").ifEmpty { null })
             RouteResult.Json(JSONObject())
         }
+        // Claude Code jobs (jobs/PhoneJobs.kt): they run on the laptops; the phone asks and shows.
+        "/jobs/outbox" -> RouteResult.Json(com.rigsby.operator.jobs.PhoneJobs.takeOutbox())
+        "/jobs/state" -> {
+            com.rigsby.operator.jobs.PhoneJobs.state(context, req)
+            RouteResult.Json(JSONObject())
+        }
+        "/jobs/changed" -> {
+            req.optJSONObject("job")?.let { com.rigsby.operator.jobs.PhoneJobs.changed(context, it) }
+            RouteResult.Json(JSONObject())
+        }
         "/device/lock_state" -> RouteResult.Json(LockState.collect(context))
         "/device/unlock" -> {
             val unlocker = LockScreenUnlocker(RigsbyAccessibilityService.require(), UnlockPatternStore.get(context))
