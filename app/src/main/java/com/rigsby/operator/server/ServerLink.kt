@@ -88,7 +88,7 @@ class ServerLink(context: Context) {
         val url = ServerConfig.get(app).url()
         val key = PairingStore.get(app).key()
         if (url == null || key == null) {
-            setState(State.NOT_SET_UP, if (url == null) "Set the server URL" else "Pair with the server")
+            setState(State.NOT_SET_UP, if (url == null) "Set the server URL" else "Sign in with email")
             return
         }
         setState(State.CONNECTING, null)
@@ -195,7 +195,7 @@ class ServerLink(context: Context) {
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
             val refused = code == 4003
             val why = when (code) {
-                4003 -> "the server refused this phone (pair again with the server)"
+                4003 -> "the server refused this phone (sign in again with email)"
                 4001 -> "replaced by a newer connection"
                 else -> "closed ($code${if (reason.isNotEmpty()) ", $reason" else ""})"
             }

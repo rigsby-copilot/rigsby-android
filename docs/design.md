@@ -108,7 +108,7 @@ Constants: `VERSION = "0.2.0"` (sent in the connect `hello`).
 The status and control screen, built in code inside a `ScrollView` that respects window insets (needed for edge-to-edge on Android 15).
 - Asks for `POST_NOTIFICATIONS` on Android 13+.
 - Status: accessibility, the server connection ("connected to …", "connecting", "not connected (why); retrying", or what to set up), pairing fingerprint, unlock pattern, time since the last command.
-- Buttons: **Open accessibility settings**, **Start/Stop operator**, **Server URL** (a dialog; saving reconnects), **Pair with server** (confirmation dialog, then generates a code to enter with `rigsby-server pair phone`; the PBKDF2 derivation runs off the UI thread, the code is shown with its fingerprint, and the link reconnects with the new key), **Set unlock pattern** (opens `PatternSetupActivity`), **Apps allowed to use the pattern** (a dialog with one package name per line), **Clear unlock pattern** and **Unpair**.
+- Buttons: **Open accessibility settings**, **Start/Stop operator**, **Server URL** (a dialog; saving reconnects), **Sign in with email** (needs the server URL; asks for the email, runs `Enrollment` on a background thread, asks for the emailed code in a dialog, again with the error after a wrong code, then saves the key and reconnects the link), **Set unlock pattern** (opens `PatternSetupActivity`), **Apps allowed to use the pattern** (a dialog with one package name per line), **Clear unlock pattern** and **Sign out**.
 - `refresh()` runs every second while the screen is visible. It shows accessibility status (connected / enabled but waiting / off), server status with the Wi-Fi IPv4 address and port, pairing fingerprint, unlock pattern state, time since the last command, and the `OperatorLog` entries.
 - `localIpv4()` returns the first non-loopback IPv4 address, preferring `wlan*` interfaces.
 
@@ -168,7 +168,13 @@ Pure-JVM wire crypto that matches `core/rigsby_core/crypto.py`, including the co
 - `ReplayGuard(windowMs=120_000)` rejects requests whose timestamp is outside the window or whose nonce was already seen. It forgets entries older than 2× the window.
 
 ### `security/PairingStore.kt`
-A singleton that keeps the shared key in SharedPreferences (`rigsby_pairing` / `shared_key_b64`) with an in-memory copy. `pairWithCode()` derives and stores the key (slow, so it runs off the main thread). Pairing again replaces the old key, so the server refuses the phone until the new code is entered there. `unpair()`, `isPaired()`, `keyId()`. The pairing code itself is never stored.
+A singleton that keeps the shared key and the signed-in email in SharedPreferences (`rigsby_pairing`) with an in-memory copy. `save(key, email)` after signing in; signing in again replaces the key (and the server replaces the phone's old one). `unpair()` signs out, `isPaired()`, `keyId()`, `email()`.
+
+### `security/EnrollCrypto.kt`
+The device side of signing in (`rigsby_core/enroll.py`), pure JVM: P-256 key pairs and their uncompressed encoding, ECDH, HKDF-SHA256, the key bound to the email, the code and both public keys, and the `confirm` proofs. `EnrollCryptoTest` checks the vectors shared with `core/tests/test_enroll.py`.
+
+### `server/Enrollment.kt`
+Runs `/ws/enroll` over OkHttp on a background thread: sends `start`, waits for `code_sent`, asks the UI for the code, sends `verify` proofs until the server answers `enrolled` (checking the server's proof) or ends the sign-in.
 
 ### `security/UnlockPatternStore.kt`
 A singleton that stores the lock-screen pattern, encrypted with a non-exportable Android Keystore AES-256-GCM key (alias `rigsby_unlock_pattern`). No endpoint ever returns the pattern.
