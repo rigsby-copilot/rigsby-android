@@ -1,27 +1,15 @@
 package com.rigsby.operator.server
 
-import android.content.Context
+import com.rigsby.operator.BuildConfig
 
-/** The Rigsby server's URL (app-private preferences). The pairing key lives in PairingStore. */
-class ServerConfig private constructor(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("rigsby_server", Context.MODE_PRIVATE)
+/**
+ * The Rigsby server's URL, fixed when the app is built (RIGSBY_SERVER_URL, see app/build.gradle.kts).
+ * The key from signing in lives in PairingStore.
+ */
+object ServerConfig {
+    val url: String? = ServerProtocol.normalizeUrl(BuildConfig.SERVER_URL)
 
-    fun url(): String? = prefs.getString(URL, null)
-
-    /** Saves the URL, or throws IllegalArgumentException if it is not usable. */
-    fun setUrl(input: String?) {
-        val url = ServerProtocol.normalizeUrl(input)
-            ?: throw IllegalArgumentException("The server URL should look like https://rigsby.example.com or 192.168.1.5:8770")
-        prefs.edit().putString(URL, url).commit()
-    }
-
-    companion object {
-        private const val URL = "url"
-
-        @Volatile
-        private var instance: ServerConfig? = null
-
-        fun get(context: Context): ServerConfig =
-            instance ?: synchronized(this) { instance ?: ServerConfig(context).also { instance = it } }
-    }
+    /** For people: wss://host -> https://host. */
+    val displayUrl: String = BuildConfig.SERVER_URL.trim().trimEnd('/')
+        .replace(Regex("^wss://"), "https://").replace(Regex("^ws://"), "http://")
 }

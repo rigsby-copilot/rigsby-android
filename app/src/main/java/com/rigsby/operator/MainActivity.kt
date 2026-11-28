@@ -19,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Optional
 import com.rigsby.operator.accessibility.RigsbyAccessibilityService
+import com.rigsby.operator.memory.MemoryReplica
 import com.rigsby.operator.security.PairingStore
 import com.rigsby.operator.security.RigsbyCrypto
 import com.rigsby.operator.security.UnlockPatternStore
@@ -29,7 +30,10 @@ import com.rigsby.operator.server.OperatorService
 import com.rigsby.operator.server.ServerConfig
 import com.rigsby.operator.server.ServerLink
 
-/** Status, sign-in and start/stop controls. The phone never decides anything here. */
+/**
+ * Sign in (once), start/stop Rigsby, and its status: like `rigsby setup | start | stop | status` on a laptop.
+ * The server's URL is fixed in the build (ServerConfig). The phone never decides anything here.
+ */
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var pairing: PairingStore
@@ -38,6 +42,9 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var pairingCodeText: TextView
     private lateinit var serverButton: Button
+    private lateinit var accountButton: Button
+    @Volatile private var memorySummary: MemoryReplica.Summary? = null
+    private var memoryCheckedAtMs = 0L
     private lateinit var logText: TextView
 
     private val refresher = object : Runnable {
@@ -89,25 +96,25 @@ class MainActivity : Activity() {
         column.addView(button("Open accessibility settings") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
-        serverButton = button("Start operator") {
-            if (OperatorService.running) OperatorService.stop(this) else OperatorService.start(this)
+        serverButton = button("Start Rigsby") {
+            if (OperatorService.running) {
+                OperatorService.stop(this)
+            } else if (pairing.keyId() == null) {
+                signIn()
+            } else {
+                OperatorService.start(this)
+            }
             handler.postDelayed({ refresh() }, 300)
         }
         column.addView(serverButton)
-        column.addView(button("Server URL") { editServerUrl() })
-        column.addView(button("Sign in with email") { signIn() })
+        accountButton = button("Sign in with email") { if (pairing.keyId() == null) signIn() else signOut() }
+        column.addView(accountButton)
         column.addView(button("Set unlock pattern") {
             startActivity(Intent(this, PatternSetupActivity::class.java))
         })
         column.addView(button("Apps allowed to use the pattern") { editAllowedApps() })
         column.addView(button("Clear unlock pattern") {
             unlockStore.clear()
-            refresh()
-        })
-        column.addView(button("Sign out") {
-            pairing.unpair()
-            pairingCodeText.text = ""
-            OperatorService.link?.reconnect()
             refresh()
         })
 
@@ -144,9 +151,10 @@ class MainActivity : Activity() {
 
     /** Email -> the server emails a 6-digit code -> type it -> the phone and server derive a shared key. */
     private fun signIn() {
-        val url = ServerConfig.get(this).url()
+        val url = ServerConfig.url
         if (url == null) {
-            AlertDialog.Builder(this).setMessage("Set the server URL first.").setPositiveButton("OK", null).show()
+            AlertDialog.Builder(this).setMessage("This build has no valid server URL (RIGSBY_SERVER_URL).")
+                .setPositiveButton("OK", null).show()
             return
         }
         val field = android.widget.EditText(this).apply {
@@ -157,7 +165,7 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Sign in with email")
-            .setMessage("The server emails a 6-digit code to this address if it is on its profile.")
+            .setMessage("${ServerConfig.displayUrl} emails a 6-digit code to this address if it is on its profile.")
             .setView(field)
             .setPositiveButton("Send code") { _, _ -> runSignIn(url, field.text.toString().trim()) }
             .setNegativeButton("Cancel", null)
@@ -181,13 +189,28 @@ class MainActivity : Activity() {
                 result.onSuccess { key ->
                     pairing.save(key, email)
                     pairingCodeText.text = "Signed in as $email (fingerprint ${RigsbyCrypto.keyId(key)})."
-                    OperatorService.link?.reconnect()
+                    // Signed in once; Rigsby runs from now on until it is stopped here.
+                    if (OperatorService.running) OperatorService.link?.reconnect() else OperatorService.start(this)
                 }.onFailure { e ->
                     pairingCodeText.text = "Not signed in: ${e.message}"
                 }
                 refresh()
             }
         }.start()
+    }
+
+    private fun signOut() {
+        AlertDialog.Builder(this)
+            .setTitle("Sign out?")
+            .setMessage("This phone's key is deleted and Rigsby stops. Sign in again with an emailed code.")
+            .setPositiveButton("Sign out") { _, _ ->
+                OperatorService.stop(this)
+                pairing.unpair()
+                pairingCodeText.text = ""
+                refresh()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun askForCode(email: String, error: String?, answers: java.util.concurrent.BlockingQueue<Optional<String>>) {
@@ -233,19 +256,27 @@ class MainActivity : Activity() {
             RigsbyAccessibilityService.isEnabledInSettings(this) -> "enabled, waiting to connect"
             else -> "OFF: enable it in accessibility settings"
         }
-        val url = ServerConfig.get(this).url()
+        val now = System.currentTimeMillis()
+        val rigsby = if (OperatorService.running) "running for ${span(now - OperatorService.startedAtMs)}" else "stopped"
         val server = when {
-            !OperatorService.running -> "operator stopped"
+            !OperatorService.running -> ServerConfig.displayUrl
             else -> when (ServerLink.state) {
-                ServerLink.State.CONNECTED -> "connected to $url"
-                ServerLink.State.CONNECTING -> "connecting to $url…"
+                ServerLink.State.CONNECTED -> "connected to ${ServerConfig.displayUrl}"
+                ServerLink.State.CONNECTING -> "connecting to ${ServerConfig.displayUrl}…"
                 ServerLink.State.WAITING -> "not connected (${ServerLink.detail}); retrying"
                 ServerLink.State.NOT_SET_UP -> ServerLink.detail ?: "not set up"
             }
         }
-        val paired = pairing.keyId()?.let { id -> "${pairing.email() ?: "yes"} (fingerprint $id)" } ?: "no"
-        val last = OperatorLog.lastRequestAtMs.takeIf { it > 0 }
-            ?.let { "${(System.currentTimeMillis() - it) / 1000}s ago" } ?: "never"
+        val account = pairing.keyId()?.let { id -> "${pairing.email() ?: "signed in"} (fingerprint $id)" }
+            ?: "not signed in"
+        if (now - memoryCheckedAtMs > 5_000) {
+            memoryCheckedAtMs = now
+            Thread { memorySummary = runCatching { MemoryReplica.get(this).summary() }.getOrNull() }.start()
+        }
+        val memory = memorySummary?.let { m ->
+            "${m.notes} notes, changed ${ago(m.changedAtMs)}, synced ${ago(m.syncedAtMs)}"
+        } ?: "…"
+        val last = ago(OperatorLog.lastRequestAtMs.takeIf { it > 0 })
         val pattern = when {
             !unlockStore.isSaved() -> "not set"
             unlockStore.isPaused() -> "PAUSED after a failed unlock; set it again"
@@ -253,35 +284,27 @@ class MainActivity : Activity() {
                 if (apps.isEmpty()) "saved (lock screen only)" else "saved (lock screen + ${apps.sorted().joinToString()})"
             }
         }
-        statusText.text = "Accessibility: $accessibility\nServer: $server\nSigned in: $paired\n" +
-            "Unlock pattern: $pattern\nLast command: $last"
-        serverButton.text = if (OperatorService.running) "Stop operator" else "Start operator"
+        statusText.text = "Rigsby: $rigsby\nServer: $server\nAccount: $account\nMemory: $memory\n" +
+            "Accessibility: $accessibility\nUnlock pattern: $pattern\nLast command: $last"
+        serverButton.text = if (OperatorService.running) "Stop Rigsby" else "Start Rigsby"
+        accountButton.text = if (pairing.keyId() == null) "Sign in with email" else "Sign out"
         logText.text = OperatorLog.snapshot().joinToString("\n")
     }
 
-    private fun editServerUrl() {
-        val config = ServerConfig.get(this)
-        val field = android.widget.EditText(this).apply {
-            setText(config.url().orEmpty())
-            hint = "https://server.rigsby.rahulbaradol.in"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-            isSingleLine = true
+    private fun span(ms: Long): String {
+        val s = (ms / 1000).coerceAtLeast(0)
+        return when {
+            s >= 86_400 -> "${s / 86_400} d"
+            s >= 3_600 -> "${s / 3_600} h"
+            s >= 60 -> "${s / 60} min"
+            else -> "$s s"
         }
-        AlertDialog.Builder(this)
-            .setTitle("Rigsby server URL")
-            .setMessage("The phone connects out to this address. On your home network it can be the laptop's address and port, e.g. 192.168.1.5:8770.")
-            .setView(field)
-            .setPositiveButton("Save") { _, _ ->
-                try {
-                    config.setUrl(field.text.toString())
-                    OperatorService.link?.reconnect()
-                } catch (e: IllegalArgumentException) {
-                    android.widget.Toast.makeText(this, e.message, android.widget.Toast.LENGTH_LONG).show()
-                }
-                refresh()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+    }
+
+    private fun ago(ms: Long?): String = when {
+        ms == null -> "never"
+        System.currentTimeMillis() - ms < 60_000 -> "just now"
+        else -> "${span(System.currentTimeMillis() - ms)} ago"
     }
 
     private fun button(label: String, onClick: () -> Unit) = Button(this).apply {

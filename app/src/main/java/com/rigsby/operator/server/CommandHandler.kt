@@ -35,7 +35,7 @@ import java.io.DataOutputStream
  * Not thread-safe: ServerLink runs one command at a time, in order.
  */
 class CommandHandler(private val context: Context) {
-    private val memory by lazy { com.rigsby.operator.memory.MemoryReplica(java.io.File(context.filesDir, "memory")) }
+    private val memory by lazy { com.rigsby.operator.memory.MemoryReplica.get(context) }
 
     sealed class Reply {
         class Json(val body: JSONObject) : Reply()
@@ -94,7 +94,7 @@ class CommandHandler(private val context: Context) {
         "/memory/state" -> RouteResult.Json(
             JSONObject().put("head", memory.head() ?: JSONObject.NULL)
                 .put("commits", org.json.JSONArray(memory.commits())).put("conflict", false).put("merges", false),
-        )
+        ).also { memory.markSynced() }
         "/memory/bundle" -> {
             val exclude = req.optJSONArray("exclude")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
             val bundle = memory.bundle(exclude)
@@ -102,7 +102,7 @@ class CommandHandler(private val context: Context) {
         }
         "/memory/apply" -> RouteResult.Json(
             JSONObject().put("status", memory.apply(RigsbyCrypto.unb64(req.getString("bundle")))),
-        )
+        ).also { memory.markSynced() }
         "/memory/read" -> RouteResult.Json(JSONObject().put("text", memory.read()))
         "/device/lock_state" -> RouteResult.Json(LockState.collect(context))
         "/device/unlock" -> {
