@@ -70,6 +70,15 @@ class ServerLink(context: Context) {
         setState(State.NOT_SET_UP, null)
     }
 
+    /** A nudge with no content (e.g. "clipboard": the server then fetches it with a sealed command).
+     *  False when not connected. */
+    @Synchronized
+    fun nudge(name: String): Boolean {
+        val ws = socket ?: return false
+        if (state != State.CONNECTED) return false
+        return ws.send(JSONObject().put("type", "event").put("name", name).toString())
+    }
+
     /** Drops the current connection and connects again now (after signing in or out). */
     @Synchronized
     fun reconnect() {
