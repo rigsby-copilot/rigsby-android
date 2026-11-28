@@ -32,7 +32,8 @@ class OperatorService : Service() {
             link = ServerLink(applicationContext).also { it.start() }
             acquireWifiLock()
             running = true
-            OperatorLog.add("Operator started")
+            startedAtMs = System.currentTimeMillis()
+            OperatorLog.add("Rigsby started")
         }
         return START_STICKY
     }
@@ -42,7 +43,7 @@ class OperatorService : Service() {
         link = null
         wifiLock?.takeIf { it.isHeld }?.release()
         running = false
-        OperatorLog.add("Operator stopped")
+        OperatorLog.add("Rigsby stopped")
         super.onDestroy()
     }
 
@@ -59,7 +60,7 @@ class OperatorService : Service() {
         )
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
-            .setContentTitle("Rigsby operator is running")
+            .setContentTitle("Rigsby is running")
             .setContentText("Your Rigsby server can control this phone")
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
@@ -92,6 +93,10 @@ class OperatorService : Service() {
         private const val ACTION_STOP = "com.rigsby.operator.STOP"
         @Volatile
         var running: Boolean = false
+            private set
+
+        @Volatile
+        var startedAtMs: Long = 0
             private set
 
         /** The live connection while the service runs; the screen asks it to reconnect after changes. */

@@ -3,6 +3,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The Rigsby server the app connects to, fixed at build time: RIGSBY_SERVER_URL from the environment,
+// else from the repository's .env (only that key is read), else the production server.
+val rigsbyServerUrl: String = System.getenv("RIGSBY_SERVER_URL")?.trim()?.takeIf { it.isNotEmpty() }
+    ?: rootDir.parentFile.resolve(".env").takeIf { it.isFile }?.readLines()
+        ?.map { it.trim().removePrefix("export ") }
+        ?.firstOrNull { it.substringBefore("=").trim() == "RIGSBY_SERVER_URL" }
+        ?.substringAfter("=")?.trim()?.trim('"', '\'')?.takeIf { it.isNotEmpty() }
+    ?: "https://server.rigsby.rahulbaradol.in"
+
 android {
     namespace = "com.rigsby.operator"
     compileSdk = 35
@@ -13,6 +22,11 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
+        buildConfigField("String", "SERVER_URL", "\"$rigsbyServerUrl\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {

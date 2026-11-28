@@ -70,7 +70,7 @@ class ServerLink(context: Context) {
         setState(State.NOT_SET_UP, null)
     }
 
-    /** Drops the current connection and connects again now (after a new URL or pairing). */
+    /** Drops the current connection and connects again now (after signing in or out). */
     @Synchronized
     fun reconnect() {
         if (stopped) return
@@ -85,10 +85,10 @@ class ServerLink(context: Context) {
         retry?.cancel(false)
         retry = null
         if (stopped || socket != null) return
-        val url = ServerConfig.get(app).url()
+        val url = ServerConfig.url
         val key = PairingStore.get(app).key()
         if (url == null || key == null) {
-            setState(State.NOT_SET_UP, if (url == null) "Set the server URL" else "Sign in with email")
+            setState(State.NOT_SET_UP, if (url == null) "This build has no valid server URL" else "Sign in with email")
             return
         }
         setState(State.CONNECTING, null)

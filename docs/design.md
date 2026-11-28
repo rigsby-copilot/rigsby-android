@@ -108,8 +108,8 @@ Constants: `VERSION = "0.2.0"` (sent in the connect `hello`).
 The status and control screen, built in code inside a `ScrollView` that respects window insets (needed for edge-to-edge on Android 15).
 - Asks for `POST_NOTIFICATIONS` on Android 13+.
 - Status: accessibility, the server connection ("connected to …", "connecting", "not connected (why); retrying", or what to set up), pairing fingerprint, unlock pattern, time since the last command.
-- Buttons: **Open accessibility settings**, **Start/Stop operator**, **Server URL** (a dialog; saving reconnects), **Sign in with email** (needs the server URL; asks for the email, runs `Enrollment` on a background thread, asks for the emailed code in a dialog, again with the error after a wrong code, then saves the key and reconnects the link), **Set unlock pattern** (opens `PatternSetupActivity`), **Apps allowed to use the pattern** (a dialog with one package name per line), **Clear unlock pattern** and **Sign out**.
-- `refresh()` runs every second while the screen is visible. It shows accessibility status (connected / enabled but waiting / off), server status with the Wi-Fi IPv4 address and port, pairing fingerprint, unlock pattern state, time since the last command, and the `OperatorLog` entries.
+- Buttons: **Open accessibility settings**, **Start/Stop Rigsby** (signs in first when there is no key, and starts Rigsby once signed in), **Sign in with email** / **Sign out** (one button; sign-in asks for the email, runs `Enrollment` on a background thread, asks for the emailed code in a dialog, again with the error after a wrong code, then saves the key and reconnects the link), **Set unlock pattern** (opens `PatternSetupActivity`), **Apps allowed to use the pattern** (a dialog with one package name per line), and **Clear unlock pattern**. Sign out stops Rigsby and deletes the key.
+- `refresh()` runs every second while the screen is visible: whether Rigsby runs (and for how long), the connection, account and fingerprint, memory (`MemoryReplica.summary()`: notes, last change, last sync, read every 5 s off the main thread), accessibility, unlock pattern, time since the last command, and the `OperatorLog` entries.
 - `localIpv4()` returns the first non-loopback IPv4 address, preferring `wlan*` interfaces.
 
 ### `accessibility/RigsbyAccessibilityService.kt`
@@ -197,7 +197,7 @@ The OkHttp WebSocket client: handshake, single-threaded command queue, reconnect
 Pure helpers, unit-tested on the JVM: `normalizeUrl` (`https://` → `wss://`, bare `host:port` → `ws://`), `binaryFrame(id, sealed)`, `backoffMs`.
 
 ### `server/ServerConfig.kt`
-The server URL in app-private preferences.
+The server URL, fixed at build time: `BuildConfig.SERVER_URL` from `RIGSBY_SERVER_URL` (environment, else the repository's `.env`, else `https://server.rigsby.rahulbaradol.in`; see `app/build.gradle.kts`).
 
 ### `server/OperatorService.kt`
 A foreground service with a low-importance notification ("Rigsby operator is running", with Open and Stop actions; `specialUse` type on API 34+).

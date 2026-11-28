@@ -94,6 +94,27 @@ class MemoryReplica(private val dir: File) {
         }
     }
 
+    /** For the status screen: how many notes, when the memory last changed, when the server last synced it. */
+    data class Summary(val notes: Int, val changedAtMs: Long?, val syncedAtMs: Long?)
+
+    @Synchronized
+    fun summary(): Summary {
+        val changed = repo().use { r ->
+            val head = r.resolve("$MAIN^{commit}") ?: return@use null
+            RevWalk(r).use { walk -> walk.parseCommit(head).commitTime * 1000L }
+        }
+        val notes = read().lines().count { it.startsWith("- ") && it.length > 2 }
+        val synced = runCatching { File(dir, SYNCED_MARK).readText().trim().toLong() }.getOrNull()
+        return Summary(notes, changed, synced)
+    }
+
+    /** The server compared or sent history just now. */
+    @Synchronized
+    fun markSynced() {
+        repo().close()
+        File(dir, SYNCED_MARK).writeText(System.currentTimeMillis().toString())
+    }
+
     private fun setMain(r: Repository, id: ObjectId) {
         val update = r.updateRef(MAIN)
         update.setNewObjectId(id)
@@ -107,5 +128,14 @@ class MemoryReplica(private val dir: File) {
         const val BRANCH = "main"
         const val MAIN = "refs/heads/main"
         const val PEER_REF = "refs/rigsby/peer"
+        private const val SYNCED_MARK = "rigsby-synced"
+
+        @Volatile
+        private var instance: MemoryReplica? = null
+
+        /** The app's one replica, in filesDir/memory (shared by the server commands and the status screen). */
+        fun get(context: android.content.Context): MemoryReplica = instance ?: synchronized(this) {
+            instance ?: MemoryReplica(File(context.applicationContext.filesDir, "memory")).also { instance = it }
+        }
     }
 }
