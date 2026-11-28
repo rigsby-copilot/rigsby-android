@@ -35,6 +35,8 @@ import java.io.DataOutputStream
  * Not thread-safe: ServerLink runs one command at a time, in order.
  */
 class CommandHandler(private val context: Context) {
+    private val memory by lazy { com.rigsby.operator.memory.MemoryReplica(java.io.File(context.filesDir, "memory")) }
+
     sealed class Reply {
         class Json(val body: JSONObject) : Reply()
         class Binary(val bytes: ByteArray) : Reply()
@@ -88,6 +90,20 @@ class CommandHandler(private val context: Context) {
 
     private fun route(path: String, req: JSONObject): RouteResult = when (path) {
         "/device/info" -> RouteResult.Json(DeviceInfo.collect(context))
+        // Rigsby's memory: this phone's replica, synced by the server (memory/MemoryReplica.kt).
+        "/memory/state" -> RouteResult.Json(
+            JSONObject().put("head", memory.head() ?: JSONObject.NULL)
+                .put("commits", org.json.JSONArray(memory.commits())).put("conflict", false).put("merges", false),
+        )
+        "/memory/bundle" -> {
+            val exclude = req.optJSONArray("exclude")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+            val bundle = memory.bundle(exclude)
+            RouteResult.Json(JSONObject().put("bundle", bundle?.let { RigsbyCrypto.b64(it) } ?: JSONObject.NULL))
+        }
+        "/memory/apply" -> RouteResult.Json(
+            JSONObject().put("status", memory.apply(RigsbyCrypto.unb64(req.getString("bundle")))),
+        )
+        "/memory/read" -> RouteResult.Json(JSONObject().put("text", memory.read()))
         "/device/lock_state" -> RouteResult.Json(LockState.collect(context))
         "/device/unlock" -> {
             val unlocker = LockScreenUnlocker(RigsbyAccessibilityService.require(), UnlockPatternStore.get(context))

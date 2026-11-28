@@ -173,6 +173,9 @@ A singleton that keeps the shared key and the signed-in email in SharedPreferenc
 ### `security/EnrollCrypto.kt`
 The device side of signing in (`rigsby_core/enroll.py`), pure JVM: P-256 key pairs and their uncompressed encoding, ECDH, HKDF-SHA256, the key bound to the email, the code and both public keys, and the `confirm` proofs. `EnrollCryptoTest` checks the vectors shared with `core/tests/test_enroll.py`.
 
+### `memory/MemoryReplica.kt`
+The phone's copy of Rigsby's memory: a bare git repository (JGit 5.13) in the app's files directory, holding `memory.md` on branch `main`. The server syncs it like a laptop's repo, through the sealed commands `/memory/state` (head and commits), `/memory/bundle {exclude}` (a bundle of what a peer lacks), `/memory/apply {bundle}` and `/memory/read`. The phone never edits the memory and never merges: it fast-forwards, and reports history that diverged from it as `deferred` so a laptop merges it instead. It lets a new or long-offline laptop recover the whole history when no other laptop is online. `MemoryReplicaTest` checks it against bundles from the real `git` CLI, both ways.
+
 ### `server/Enrollment.kt`
 Runs `/ws/enroll` over OkHttp on a background thread: sends `start`, waits for `code_sent`, asks the UI for the code, sends `verify` proofs until the server answers `enrolled` (checking the server's proof) or ends the sign-in.
 
