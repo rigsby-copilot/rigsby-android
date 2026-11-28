@@ -183,6 +183,7 @@ Push-to-talk on the phone.
 - **Transcribing:** the activity starts Android's speech recognizer (`RecognizerIntent`). The recognizer's own screen handles the microphone, so the app needs no microphone permission.
 - **Sending:** `PhoneVoice.send` keeps the transcript and nudges the server with a `voice` event. The server fetches the transcript with `/voice/outbox` and runs it like a laptop's voice command.
 - **Answers:** `/voice/started` (or why it didn't start) and `/voice/finished` show as toasts and in the activity log.
+- **Questions (`PhoneQuestions.kt`, `AnswerReceiver`):** a run started on the phone asks there. `/ui/ask` posts a notification on the high-importance "Rigsby questions" channel. A question has an inline reply box (`RemoteInput`) and Skip; an approval has Approve and Decline. The answer is kept for the server, the phone nudges `answer`, and the server collects it with `/ui/answer`. `/ui/ask_done` removes an unanswered one.
 
 ### `jobs/PhoneJobs.kt`
 Claude Code jobs run on laptops, and the phone keeps none.
