@@ -13,6 +13,9 @@
     <!-- Needed to list and launch launcher apps on Android 11+ (package visibility). -->
     <queries>
         <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
@@ -38,10 +41,26 @@
             android:excludeFromRecents="true"
             android:exported="false" />
 
-        <!-- Claude Code jobs: hand work to your laptops that have Claude Code, and follow it. -->
+        <!-- Push-to-talk: opens the speech recognizer, sends what you said to Rigsby, finishes at once. -->
         <activity
-            android:name=".jobs.JobsActivity"
-            android:exported="false" />
+            android:name=".voice.VoiceCommandActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="false"
+            android:taskAffinity=""
+            android:label="@string/speak_to_rigsby"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <service
+            android:name=".voice.VoiceTileService"
+            android:exported="true"
+            android:icon="@android:drawable/ic_btn_speak_now"
+            android:label="@string/speak_to_rigsby"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- Sends the clipboard (or shared text) to your other devices; invisible, finishes at once. -->
         <activity

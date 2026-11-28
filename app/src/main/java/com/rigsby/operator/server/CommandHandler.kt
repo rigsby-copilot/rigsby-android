@@ -119,12 +119,19 @@ class CommandHandler(private val context: Context) {
             com.rigsby.operator.clipboard.ClipboardShare.sent(context, to, req.optString("error").ifEmpty { null })
             RouteResult.Json(JSONObject())
         }
-        // Claude Code jobs (jobs/PhoneJobs.kt): they run on the laptops; the phone asks and shows.
-        "/jobs/outbox" -> RouteResult.Json(com.rigsby.operator.jobs.PhoneJobs.takeOutbox())
-        "/jobs/state" -> {
-            com.rigsby.operator.jobs.PhoneJobs.state(context, req)
+        // Voice commands (voice/PhoneVoice.kt): run like a laptop's push-to-talk.
+        "/voice/outbox" -> RouteResult.Json(
+            JSONObject().put("text", com.rigsby.operator.voice.PhoneVoice.takeOutbox() ?: JSONObject.NULL),
+        )
+        "/voice/started" -> {
+            com.rigsby.operator.voice.PhoneVoice.started(context, req.optString("error").ifEmpty { null })
             RouteResult.Json(JSONObject())
         }
+        "/voice/finished" -> {
+            com.rigsby.operator.voice.PhoneVoice.finished(context, req.optString("status"), req.optString("summary"))
+            RouteResult.Json(JSONObject())
+        }
+        // Claude Code jobs (jobs/PhoneJobs.kt): they run on laptops; the phone says when one ends.
         "/jobs/changed" -> {
             req.optJSONObject("job")?.let { com.rigsby.operator.jobs.PhoneJobs.changed(context, it) }
             RouteResult.Json(JSONObject())
