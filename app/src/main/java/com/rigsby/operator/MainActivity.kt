@@ -112,6 +112,7 @@ class MainActivity : Activity() {
         column.addView(button("Speak a command") {
             startActivity(Intent(this, com.rigsby.operator.voice.VoiceCommandActivity::class.java))
         })
+        column.addView(button("View jobs") { viewJobs() })
         column.addView(button("View memory") { viewMemory() })
         column.addView(button("Send clipboard") {
             // In front, so the clipboard can be read here directly.
@@ -207,6 +208,29 @@ class MainActivity : Activity() {
                 refresh()
             }
         }.start()
+    }
+
+    /** Claude Code jobs on every laptop online, read-only; it updates while open (jobs/PhoneJobs.kt). */
+    private fun viewJobs() {
+        val jobs = com.rigsby.operator.jobs.PhoneJobs
+        val body = TextView(this).apply {
+            setTextIsSelectable(true)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setPadding(dp(24), dp(8), dp(24), dp(8))
+        }
+        val update: () -> Unit = { body.text = jobs.describe() }
+        jobs.addListener(update)
+        jobs.refresh()
+        update()
+        AlertDialog.Builder(this)
+            .setTitle("Claude Code jobs")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Refresh", null)
+            .setOnDismissListener { jobs.removeListener(update) }
+            .show()
+            .getButton(AlertDialog.BUTTON_NEUTRAL)
+            .setOnClickListener { jobs.refresh() }  // keeps the dialog open
     }
 
     /** The phone's copy of the memory, read-only: notes, then recent changes. Edits are made on a laptop. */

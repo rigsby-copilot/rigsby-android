@@ -132,6 +132,10 @@ class CommandHandler(private val context: Context) {
             RouteResult.Json(JSONObject())
         }
         // Claude Code jobs (jobs/PhoneJobs.kt): they run on laptops; the phone says when one ends.
+        "/jobs/state" -> {
+            com.rigsby.operator.jobs.PhoneJobs.state(req)
+            RouteResult.Json(JSONObject())
+        }
         "/jobs/changed" -> {
             req.optJSONObject("job")?.let { com.rigsby.operator.jobs.PhoneJobs.changed(context, it) }
             RouteResult.Json(JSONObject())
