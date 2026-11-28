@@ -103,7 +103,10 @@ class MemoryReplica(private val dir: File) {
             val head = r.resolve("$MAIN^{commit}") ?: return@use null
             RevWalk(r).use { walk -> walk.parseCommit(head).commitTime * 1000L }
         }
-        val notes = read().lines().count { it.startsWith("- ") && it.length > 2 }
+        // A note is any non-empty line (bullet or not); headings and comments aren't (rigsby_core/notes.py).
+        val notes = read().lines().map { it.trim() }.count { line ->
+            line.isNotEmpty() && !line.startsWith("#") && !line.startsWith("<!--") && line != "-" && line != "*"
+        }
         val synced = runCatching { File(dir, SYNCED_MARK).readText().trim().toLong() }.getOrNull()
         return Summary(notes, changed, synced)
     }
