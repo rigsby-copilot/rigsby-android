@@ -131,6 +131,19 @@ class CommandHandler(private val context: Context) {
             com.rigsby.operator.voice.PhoneVoice.finished(context, req.optString("status"), req.optString("summary"))
             RouteResult.Json(JSONObject())
         }
+        // Questions and approvals of a run started on the phone (voice/PhoneQuestions.kt).
+        "/ui/ask" -> {
+            val reasons = req.optJSONArray("reasons")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+            com.rigsby.operator.voice.PhoneQuestions.show(
+                context, req.getString("id"), req.optString("kind", "question"), req.optString("text"), reasons,
+            )
+            RouteResult.Json(JSONObject())
+        }
+        "/ui/answer" -> RouteResult.Json(com.rigsby.operator.voice.PhoneQuestions.takeAnswer())
+        "/ui/ask_done" -> {
+            com.rigsby.operator.voice.PhoneQuestions.clear(context, req.getString("id"))
+            RouteResult.Json(JSONObject())
+        }
         // Claude Code jobs (jobs/PhoneJobs.kt): they run on laptops; the phone says when one ends.
         "/jobs/state" -> {
             com.rigsby.operator.jobs.PhoneJobs.state(req)

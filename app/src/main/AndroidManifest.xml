@@ -51,6 +51,11 @@
             android:label="@string/speak_to_rigsby"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- Answers and approvals typed or tapped in Rigsby's question notifications. -->
+        <receiver
+            android:name=".voice.AnswerReceiver"
+            android:exported="false" />
+
         <service
             android:name=".voice.VoiceTileService"
             android:exported="true"
