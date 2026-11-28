@@ -58,11 +58,18 @@ class OperatorService : Service() {
         val stop = PendingIntent.getService(
             this, 1, Intent(this, OperatorService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
+        val sendClipboard = PendingIntent.getActivity(
+            this, 2,
+            Intent(this, com.rigsby.operator.clipboard.SendClipboardActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
             .setContentTitle("Rigsby is running")
             .setContentText("Your Rigsby server can control this phone")
             .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Send clipboard", sendClipboard).build())
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .setOngoing(true)
             .build()

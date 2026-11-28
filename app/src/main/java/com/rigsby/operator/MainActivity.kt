@@ -110,6 +110,12 @@ class MainActivity : Activity() {
         accountButton = button("Sign in with email") { if (pairing.keyId() == null) signIn() else signOut() }
         column.addView(accountButton)
         column.addView(button("View memory") { viewMemory() })
+        column.addView(button("Send clipboard") {
+            // In front, so the clipboard can be read here directly.
+            val clip = getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
+            val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+            com.rigsby.operator.clipboard.ClipboardShare.send(this, text)
+        })
         column.addView(button("Set unlock pattern") {
             startActivity(Intent(this, PatternSetupActivity::class.java))
         })

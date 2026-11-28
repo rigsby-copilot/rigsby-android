@@ -104,6 +104,21 @@ class CommandHandler(private val context: Context) {
             JSONObject().put("status", memory.apply(RigsbyCrypto.unb64(req.getString("bundle")))),
         ).also { memory.markSynced() }
         "/memory/read" -> RouteResult.Json(JSONObject().put("text", memory.read()))
+        // The shared clipboard (clipboard/ClipboardShare.kt).
+        "/clipboard/set" -> {
+            com.rigsby.operator.clipboard.ClipboardShare.receive(
+                context, req.getString("text"), req.optString("from", "another device"),
+            )
+            RouteResult.Json(JSONObject())
+        }
+        "/clipboard/outbox" -> RouteResult.Json(
+            JSONObject().put("text", com.rigsby.operator.clipboard.ClipboardShare.takeOutbox() ?: JSONObject.NULL),
+        )
+        "/clipboard/sent" -> {
+            val to = req.optJSONArray("to")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+            com.rigsby.operator.clipboard.ClipboardShare.sent(context, to, req.optString("error").ifEmpty { null })
+            RouteResult.Json(JSONObject())
+        }
         "/device/lock_state" -> RouteResult.Json(LockState.collect(context))
         "/device/unlock" -> {
             val unlocker = LockScreenUnlocker(RigsbyAccessibilityService.require(), UnlockPatternStore.get(context))
