@@ -64,11 +64,18 @@ class OperatorService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE,
         )
+        val speak = PendingIntent.getActivity(
+            this, 3,
+            Intent(this, com.rigsby.operator.voice.VoiceCommandActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
             .setContentTitle("Rigsby is running")
             .setContentText("Your Rigsby server can control this phone")
             .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Speak", speak).build())
             .addAction(Notification.Action.Builder(null, "Send clipboard", sendClipboard).build())
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .setOngoing(true)
