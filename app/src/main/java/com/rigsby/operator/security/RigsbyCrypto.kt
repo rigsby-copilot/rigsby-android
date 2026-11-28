@@ -4,15 +4,16 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import javax.crypto.Cipher
+import javax.crypto.Mac
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Wire-level cryptography shared with the laptop (laptop/rigsby/client/crypto.py).
+ * Wire-level cryptography shared with the Rigsby server (laptop/rigsby/client/crypto.py).
  *
- * Pairing: the phone shows a random 12-character code. Both sides derive the same
+ * Pairing: the phone shows a random 12-character code, entered on the Rigsby server. Both derive the same
  * 256-bit key from it with PBKDF2-HMAC-SHA256. Every request and response is then
  * sealed with AES-256-GCM, with associated data binding it to the endpoint, timestamp
  * and (for responses) the request that produced it.
@@ -86,6 +87,24 @@ object RigsbyCrypto {
 
     fun b64(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
     fun unb64(text: String): ByteArray = Base64.getDecoder().decode(text)
+
+    // Connecting to the Rigsby server (laptop/rigsby/handshake.py): the phone answers the server's
+    // random challenge with an HMAC under the pairing key, and checks the server's answer the same way.
+
+    fun helloProof(key: ByteArray, role: String, challengeB64: String): String =
+        b64(hmacSha256(key, "$PROTOCOL\nHELLO\n$role\n$challengeB64"))
+
+    fun welcomeProof(key: ByteArray, role: String, challengeB64: String): String =
+        b64(hmacSha256(key, "$PROTOCOL\nWELCOME\n$role\n$challengeB64"))
+
+    fun proofsEqual(a: String, b: String): Boolean =
+        MessageDigest.isEqual(a.toByteArray(Charsets.UTF_8), b.toByteArray(Charsets.UTF_8))
+
+    private fun hmacSha256(key: ByteArray, text: String): ByteArray =
+        Mac.getInstance("HmacSHA256").run {
+            init(SecretKeySpec(key, "HmacSHA256"))
+            doFinal(text.toByteArray(Charsets.UTF_8))
+        }
 }
 
 /** Rejects stale timestamps and repeated nonces so captured requests cannot be replayed. */

@@ -1,7 +1,6 @@
 package com.rigsby.operator.server
 
 import android.content.Context
-import com.rigsby.operator.BuildConfigValues
 import com.rigsby.operator.accessibility.RigsbyAccessibilityService
 import com.rigsby.operator.accessibility.UiTreeDumper
 import com.rigsby.operator.apps.AppLauncher
@@ -20,59 +19,32 @@ import com.rigsby.operator.screenshot.ScreenCapturer
 import com.rigsby.operator.security.PairingStore
 import com.rigsby.operator.security.ReplayGuard
 import com.rigsby.operator.security.RigsbyCrypto
-import fi.iki.elonen.NanoHTTPD
 import org.json.JSONObject
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
 import java.io.DataOutputStream
 
 /**
- * Embedded HTTP server. Every route except GET /health requires a request sealed with the
- * key shared at pairing time; responses are sealed the same way.
+ * Opens a sealed command, runs it and seals the reply. Independent of transport: the commands
+ * arrive over the phone's WebSocket to the Rigsby server (ServerLink).
  *
- * Request body:  {"v":1, "ts":<unix ms>, "nonce":<b64>, "ct":<b64 AES-GCM of the JSON request>}
- * JSON response: {"v":1, "nonce":<b64>, "ct":<b64 AES-GCM of the standard response>}
- * Binary response (screenshots): nonce(12) || AES-GCM( u32 meta_len || meta JSON || PNG )
+ * Command:       {"v":1, "ts":<unix ms>, "nonce":<b64>, "ct":<b64 AES-GCM of the JSON request>}  (+ "id", "path")
+ * JSON reply:    {"v":1, "nonce":<b64>, "ct":<b64 AES-GCM of the standard response>}
+ * Binary reply:  nonce(12) || AES-GCM( u32 meta_len || meta JSON || PNG )
+ * Plain error:   {"error": {"code", "message"}} when the command cannot be authenticated.
+ *
+ * Not thread-safe: ServerLink runs one command at a time, in order.
  */
-class OperatorServer(
-    private val context: Context,
-    port: Int = BuildConfigValues.PORT,
-) : NanoHTTPD(port) {
+class CommandHandler(private val context: Context) {
+    sealed class Reply {
+        class Json(val body: JSONObject) : Reply()
+        class Binary(val bytes: ByteArray) : Reply()
+    }
 
     private val pairing = PairingStore.get(context)
     private val replayGuard = ReplayGuard()
 
-    override fun serve(session: IHTTPSession): Response {
-        val path = session.uri.trimEnd('/').ifEmpty { "/" }
-        val client = session.headers["remote-addr"] ?: "?"
-
-        if (path == "/health" && session.method == Method.GET) {
-            return plain(
-                Response.Status.OK,
-                JSONObject()
-                    .put("success", true)
-                    .put(
-                        "data",
-                        JSONObject()
-                            .put("service", "rigsby-operator")
-                            .put("version", BuildConfigValues.VERSION)
-                            .put("paired", pairing.isPaired()),
-                    ),
-            )
-        }
-
-        val key = pairing.key()
-            ?: return plainError(Response.Status.UNAUTHORIZED, "not_paired", "The phone is not paired with a laptop")
-        if (session.method != Method.POST) {
-            return plainError(Response.Status.METHOD_NOT_ALLOWED, "method_not_allowed", "Use POST with a sealed body")
-        }
-
-        val envelope = try {
-            JSONObject(String(readBody(session), Charsets.UTF_8))
-        } catch (e: Exception) {
-            return plainError(Response.Status.BAD_REQUEST, "bad_envelope", "Body is not a valid envelope")
-        }
+    fun handle(path: String, envelope: JSONObject): Reply {
+        val key = pairing.key() ?: return plainError("not_paired", "The phone is not paired with a Rigsby server")
         val ts = envelope.optLong("ts", 0)
         val nonceB64 = envelope.optString("nonce", "")
         val request = try {
@@ -85,13 +57,13 @@ class OperatorServer(
             )
             JSONObject(String(plaintext, Charsets.UTF_8))
         } catch (e: Exception) {
-            OperatorLog.add("Rejected unauthenticated request to $path from $client")
-            return plainError(Response.Status.UNAUTHORIZED, "unauthorized", "Request could not be authenticated")
+            OperatorLog.add("Rejected an unauthenticated command to $path")
+            return plainError("unauthorized", "Command could not be authenticated")
         }
-        // Checked after authentication so forged requests cannot fill the nonce cache.
+        // Checked after authentication so forged commands cannot fill the nonce cache.
         if (!replayGuard.accept(nonceB64, ts)) {
-            OperatorLog.add("Rejected stale or replayed request to $path")
-            return plainError(Response.Status.UNAUTHORIZED, "replay", "Stale or replayed request; check both clocks")
+            OperatorLog.add("Rejected a stale or replayed command to $path")
+            return plainError("replay", "Stale or replayed command; check both clocks")
         }
 
         OperatorLog.markRequest()
@@ -179,24 +151,15 @@ class OperatorServer(
 
     private fun input() = InputController(RigsbyAccessibilityService.require())
 
-    private fun readBody(session: IHTTPSession): ByteArray {
-        val length = session.headers["content-length"]?.toIntOrNull() ?: 0
-        require(length in 1..MAX_BODY_BYTES)
-        val body = ByteArray(length)
-        DataInputStream(session.inputStream).readFully(body)
-        return body
-    }
-
-    private fun sealedJson(key: ByteArray, requestNonceB64: String, payload: JSONObject): Response {
+    private fun sealedJson(key: ByteArray, requestNonceB64: String, payload: JSONObject): Reply {
         val nonce = RigsbyCrypto.newNonce()
         val ct = RigsbyCrypto.seal(
             key, nonce, payload.toString().toByteArray(Charsets.UTF_8), RigsbyCrypto.responseAad(requestNonceB64),
         )
-        val body = JSONObject().put("v", 1).put("nonce", RigsbyCrypto.b64(nonce)).put("ct", RigsbyCrypto.b64(ct))
-        return plain(Response.Status.OK, body)
+        return Reply.Json(JSONObject().put("v", 1).put("nonce", RigsbyCrypto.b64(nonce)).put("ct", RigsbyCrypto.b64(ct)))
     }
 
-    private fun sealedBinary(key: ByteArray, requestNonceB64: String, meta: JSONObject, bytes: ByteArray): Response {
+    private fun sealedBinary(key: ByteArray, requestNonceB64: String, meta: JSONObject, bytes: ByteArray): Reply {
         val metaBytes = meta.toString().toByteArray(Charsets.UTF_8)
         val plaintext = ByteArrayOutputStream(4 + metaBytes.size + bytes.size).also { out ->
             DataOutputStream(out).apply {
@@ -208,24 +171,9 @@ class OperatorServer(
         }.toByteArray()
         val nonce = RigsbyCrypto.newNonce()
         val ct = RigsbyCrypto.seal(key, nonce, plaintext, RigsbyCrypto.binaryResponseAad(requestNonceB64))
-        val body = nonce + ct
-        return newFixedLengthResponse(
-            Response.Status.OK, "application/octet-stream", ByteArrayInputStream(body), body.size.toLong(),
-        )
+        return Reply.Binary(nonce + ct)
     }
 
-    private fun plain(status: Response.Status, json: JSONObject): Response =
-        newFixedLengthResponse(status, "application/json", json.toString())
-
-    private fun plainError(status: Response.Status, code: String, message: String): Response =
-        plain(
-            status,
-            JSONObject()
-                .put("success", false)
-                .put("error", JSONObject().put("code", code).put("message", message)),
-        )
-
-    companion object {
-        private const val MAX_BODY_BYTES = 1 shl 20
-    }
+    private fun plainError(code: String, message: String): Reply =
+        Reply.Json(JSONObject().put("error", JSONObject().put("code", code).put("message", message)))
 }

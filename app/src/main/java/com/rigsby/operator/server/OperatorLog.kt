@@ -5,7 +5,7 @@ import java.util.ArrayDeque
 import java.util.Date
 import java.util.Locale
 
-/** Small in-memory activity log shown in the app so the user can see what the laptop is doing. */
+/** Small in-memory activity log shown in the app so the user can see what Rigsby is doing. */
 object OperatorLog {
     private const val MAX = 40
     private val entries = ArrayDeque<String>()
