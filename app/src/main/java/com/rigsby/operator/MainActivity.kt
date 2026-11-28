@@ -116,6 +116,9 @@ class MainActivity : Activity() {
             val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
             com.rigsby.operator.clipboard.ClipboardShare.send(this, text)
         })
+        column.addView(button("Claude Code jobs") {
+            startActivity(Intent(this, com.rigsby.operator.jobs.JobsActivity::class.java))
+        })
         column.addView(button("Set unlock pattern") {
             startActivity(Intent(this, PatternSetupActivity::class.java))
         })

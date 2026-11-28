@@ -38,6 +38,11 @@
             android:excludeFromRecents="true"
             android:exported="false" />
 
+        <!-- Claude Code jobs: hand work to your laptops that have Claude Code, and follow it. -->
+        <activity
+            android:name=".jobs.JobsActivity"
+            android:exported="false" />
+
         <!-- Sends the clipboard (or shared text) to your other devices; invisible, finishes at once. -->
         <activity
             android:name=".clipboard.SendClipboardActivity"
