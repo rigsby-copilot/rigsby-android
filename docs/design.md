@@ -185,7 +185,12 @@ Push-to-talk on the phone.
 - **Answers:** `/voice/started` (or why it didn't start) and `/voice/finished` show as toasts and in the activity log.
 
 ### `jobs/PhoneJobs.kt`
-Claude Code jobs run on laptops, and the phone keeps none. It hears `/jobs/changed` and shows a toast and a log line when a job ends.
+Claude Code jobs run on laptops, and the phone keeps none.
+
+- **View jobs** (read-only, like View memory) nudges the server with a `jobs` event. The server answers with `/jobs/state {jobs, laptops}`, covering every laptop online.
+- The view lists which laptops take jobs, then scheduled and running jobs, then finished ones.
+- `/jobs/changed` updates the list while the view is open, and shows a toast and a log line when a job ends.
+- Starting or cancelling a job is a voice command.
 
 ### `server/Enrollment.kt`
 Runs `/ws/enroll` over OkHttp on a background thread: sends `start`, waits for `code_sent`, asks the UI for the code, sends `verify` proofs until the server answers `enrolled` (checking the server's proof) or ends the sign-in.
