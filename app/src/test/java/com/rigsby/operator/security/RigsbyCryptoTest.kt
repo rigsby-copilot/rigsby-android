@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import javax.crypto.AEADBadTagException
 
-/** Vectors are shared with laptop/tests/test_crypto.py; both sides must agree byte for byte. */
+/** Vectors are shared with core/tests/test_crypto.py; both sides must agree byte for byte. */
 class RigsbyCryptoTest {
     private val code = "7K2M-9QXR-4HTB"
     private val keyHex = "9cc49e00b6d5a9a2479daea44866dc0a0b1470a3bbe54b2b1b5428fcb7aa79cd"
@@ -66,7 +66,7 @@ class RigsbyCryptoTest {
         assertFalse(guard.accept("n2", 5_000, nowMs = 10_200))
     }
 
-    // Connecting to the Rigsby server; vectors shared with laptop/tests/test_crypto.py.
+    // Connecting to the Rigsby server; vectors shared with core/tests/test_crypto.py.
     @Test
     fun connectProofsMatchServer() {
         val key = RigsbyCrypto.deriveKey(code)

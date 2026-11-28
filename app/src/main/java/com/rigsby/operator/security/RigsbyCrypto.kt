@@ -11,7 +11,7 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Wire-level cryptography shared with the Rigsby server (laptop/rigsby/client/crypto.py).
+ * Wire-level cryptography shared with the Rigsby server (core/rigsby_core/crypto.py).
  *
  * Pairing: the phone shows a random 12-character code, entered on the Rigsby server. Both derive the same
  * 256-bit key from it with PBKDF2-HMAC-SHA256. Every request and response is then
@@ -88,7 +88,7 @@ object RigsbyCrypto {
     fun b64(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
     fun unb64(text: String): ByteArray = Base64.getDecoder().decode(text)
 
-    // Connecting to the Rigsby server (laptop/rigsby/handshake.py): the phone answers the server's
+    // Connecting to the Rigsby server (core/rigsby_core/handshake.py): the phone answers the server's
     // random challenge with an HMAC under the pairing key, and checks the server's answer the same way.
 
     fun helloProof(key: ByteArray, role: String, challengeB64: String): String =

@@ -5,7 +5,7 @@ import java.nio.ByteBuffer
 
 /**
  * Pure rules for the phone's connection to the Rigsby server (no Android types, unit-tested on the JVM).
- * The server side is laptop/rigsby/server/phone_link.py.
+ * The server side is server/rigsby_server/phone_link.py.
  *
  *   server -> phone   {"id", "path", "v", "ts", "nonce", "ct"}          a sealed command
  *   phone -> server   {"id", "v", "nonce", "ct"}                        a sealed JSON response

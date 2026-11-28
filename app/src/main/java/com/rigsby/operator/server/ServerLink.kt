@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
  * network), proves it holds the pairing key, then runs the commands the server sends, one at a time
  * and in order, through [CommandHandler].
  *
- * Handshake (laptop/rigsby/handshake.py):
+ * Handshake (core/rigsby_core/handshake.py):
  *   server -> {"type":"challenge","challenge"}   phone -> {"type":"hello","role":"phone","key_id","proof","version"}
  *   server -> {"type":"welcome","proof"}         (the phone checks the server's proof too)
  *
