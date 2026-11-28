@@ -7,10 +7,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Location recording (foreground only; ACCESS_BACKGROUND_LOCATION is deliberately not requested). -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <!-- Needed to list and launch launcher apps on Android 11+ (package visibility). -->
     <queries>
@@ -47,11 +43,6 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Local-network control server for the user's paired laptop" />
         </service>
-
-        <service
-            android:name=".location.LocationRecorderService"
-            android:exported="false"
-            android:foregroundServiceType="location" />
 
         <service
             android:name=".accessibility.RigsbyAccessibilityService"

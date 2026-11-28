@@ -17,13 +17,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import com.rigsby.operator.accessibility.RigsbyAccessibilityService
-import com.rigsby.operator.location.LocationController
-import com.rigsby.operator.location.LocationProtocol
-import com.rigsby.operator.location.LocationRecorderService
-import com.rigsby.operator.location.LocationStore
-import com.rigsby.operator.models.ApiException
 import com.rigsby.operator.security.PairingStore
 import com.rigsby.operator.security.RigsbyCrypto
 import com.rigsby.operator.security.UnlockPatternStore
@@ -43,9 +37,6 @@ class MainActivity : Activity() {
     private lateinit var pairingCodeText: TextView
     private lateinit var serverButton: Button
     private lateinit var logText: TextView
-    private lateinit var locationText: TextView
-    private lateinit var locationPermissionButton: Button
-    private lateinit var locationButton: Button
 
     private val refresher = object : Runnable {
         override fun run() {
@@ -126,21 +117,6 @@ class MainActivity : Activity() {
         column.addView(pairingCodeText)
 
         column.addView(TextView(this).apply {
-            text = "Location recording"
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(8), 0, dp(4))
-        })
-        locationText = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setPadding(0, 0, 0, dp(8))
-        }
-        column.addView(locationText)
-        locationPermissionButton = button("Allow location") { requestLocationPermission() }
-        column.addView(locationPermissionButton)
-        locationButton = button("Start recording") { toggleLocationRecording() }
-        column.addView(locationButton)
-
-        column.addView(TextView(this).apply {
             text = "Activity"
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, dp(8), 0, dp(4))
@@ -162,70 +138,6 @@ class MainActivity : Activity() {
                 insets
             }
         }
-    }
-
-    private fun requestLocationPermission() {
-        val wanted = buildList {
-            add(Manifest.permission.ACCESS_FINE_LOCATION)
-            add(Manifest.permission.ACCESS_COARSE_LOCATION)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
-        }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (wanted.isEmpty()) {
-            // Already granted, or permanently denied: the app's settings page is the only way to change it.
-            startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)),
-            )
-        } else {
-            requestPermissions(wanted.toTypedArray(), REQUEST_LOCATION)
-        }
-    }
-
-    private fun toggleLocationRecording() {
-        val recording = LocationController.isRecording(this)
-        // Off the main thread: the controller may be busy with a start requested by the laptop.
-        Thread {
-            try {
-                if (recording) {
-                    LocationController.stop(this)
-                } else {
-                    // Started while the app is visible, so Android always allows the location service.
-                    LocationController.start(
-                        this, null, LocationProtocol.DEFAULT_INTERVAL_MS, LocationProtocol.DEFAULT_MIN_DISTANCE_M,
-                        awaitService = false,
-                    )
-                }
-            } catch (e: ApiException) {
-                runOnUiThread { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() }
-            }
-        }.start()
-        handler.postDelayed({ refresh() }, 500)
-    }
-
-    private fun refreshLocation() {
-        val permission = LocationController.permission(this)
-        val store = LocationStore.get(this)
-        val recording = LocationController.isRecording(this)
-        val active = store.activeSession()
-        val state = when {
-            recording -> "recording (session ${LocationProtocol.shortId(active!!.sessionId)})"
-            active != null -> "interrupted (session ${LocationProtocol.shortId(active.sessionId)}); tap Start to resume"
-            else -> "stopped"
-        }
-        val permissionText = when (permission) {
-            LocationController.Permission.GRANTED -> "precise"
-            LocationController.Permission.COARSE_ONLY -> "approximate only (allow precise for GPS)"
-            LocationController.Permission.DENIED -> "not allowed"
-        }
-        val last = (LocationRecorderService.lastFix ?: store.newestFix())?.let { fix ->
-            val age = ((System.currentTimeMillis() - fix.recordedAt) / 1000).coerceAtLeast(0)
-            "${age}s ago" + (fix.accuracy?.let { " (±${it.toInt()} m)" } ?: "")
-        } ?: "none"
-        val provider = if (LocationController.chooseProvider(this) == null) "\nLocation is OFF in phone settings" else ""
-        locationText.text = "Permission: $permissionText\nState: $state\n" +
-            "Buffered fixes: ${store.count()}\nLast fix: $last$provider"
-        locationPermissionButton.visibility =
-            if (permission == LocationController.Permission.GRANTED) android.view.View.GONE else android.view.View.VISIBLE
-        locationButton.text = if (recording) "Stop recording" else "Start recording"
     }
 
     private fun confirmPairing() {
@@ -296,7 +208,6 @@ class MainActivity : Activity() {
         statusText.text = "Accessibility: $accessibility\nServer: $server\nPaired: $paired\n" +
             "Unlock pattern: $pattern\nLast command: $last"
         serverButton.text = if (OperatorService.running) "Stop operator" else "Start operator"
-        refreshLocation()
         logText.text = OperatorLog.snapshot().joinToString("\n")
     }
 
@@ -319,8 +230,4 @@ class MainActivity : Activity() {
 
     private fun dp(value: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
-
-    companion object {
-        private const val REQUEST_LOCATION = 2
-    }
 }
