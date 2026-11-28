@@ -8,7 +8,6 @@ import com.rigsby.operator.apps.AppLauncher
 import com.rigsby.operator.device.DeviceInfo
 import com.rigsby.operator.device.LockState
 import com.rigsby.operator.input.LockScreenUnlocker
-import com.rigsby.operator.location.LocationApi
 import com.rigsby.operator.security.UnlockPatternStore
 import com.rigsby.operator.input.InputController
 import com.rigsby.operator.models.ApiException
@@ -175,11 +174,6 @@ class OperatorServer(
                 req.requireString("package"),
             ),
         )
-        "/location/start" -> RouteResult.Json(LocationApi.start(context, req))
-        "/location/stop" -> RouteResult.Json(LocationApi.stop(context))
-        "/location/status" -> RouteResult.Json(LocationApi.status(context))
-        "/location/fetch" -> RouteResult.Json(LocationApi.fetch(context, req))
-        "/location/ack" -> RouteResult.Json(LocationApi.ack(context, req))
         else -> throw ApiException("not_found", "Unknown endpoint $path")
     }
 
