@@ -103,12 +103,25 @@ class MemoryReplica(private val dir: File) {
             val head = r.resolve("$MAIN^{commit}") ?: return@use null
             RevWalk(r).use { walk -> walk.parseCommit(head).commitTime * 1000L }
         }
-        // A note is any non-empty line (bullet or not); headings and comments aren't (rigsby_core/notes.py).
-        val notes = read().lines().map { it.trim() }.count { line ->
-            line.isNotEmpty() && !line.startsWith("#") && !line.startsWith("<!--") && line != "-" && line != "*"
-        }
+        val notes = notesOf(read()).size
         val synced = runCatching { File(dir, SYNCED_MARK).readText().trim().toLong() }.getOrNull()
         return Summary(notes, changed, synced)
+    }
+
+    /** One change to the memory, newest first in [history]. */
+    data class Change(val id: String, val device: String, val atMs: Long, val message: String, val merge: Boolean)
+
+    /** The memory's recent history (what `rigsby memory log` shows on a laptop). */
+    @Synchronized
+    fun history(limit: Int = 30): List<Change> = repo().use { r ->
+        val head = r.resolve("$MAIN^{commit}") ?: return emptyList()
+        RevWalk(r).use { walk ->
+            walk.markStart(walk.parseCommit(head))
+            walk.asSequence().take(limit).map { c ->
+                Change(c.name.take(7), c.authorIdent.name.removeSuffix(" (Rigsby)"), c.commitTime * 1000L,
+                    c.shortMessage, c.parentCount > 1)
+            }.toList()
+        }
     }
 
     /** The server compared or sent history just now. */
@@ -132,6 +145,15 @@ class MemoryReplica(private val dir: File) {
         const val MAIN = "refs/heads/main"
         const val PEER_REF = "refs/rigsby/peer"
         private const val SYNCED_MARK = "rigsby-synced"
+
+        /** The notes in memory.md, as rigsby_core/notes.py reads them: any non-empty line, without a
+         *  leading "- " or "* " bullet; headings and HTML comments aren't notes. */
+        fun notesOf(text: String): List<String> = text.lines().mapNotNull { raw ->
+            var line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#") || line.startsWith("<!--")) return@mapNotNull null
+            if (line.startsWith("- ") || line.startsWith("* ") || line == "-" || line == "*") line = line.drop(2).trim()
+            line.ifEmpty { null }
+        }
 
         @Volatile
         private var instance: MemoryReplica? = null

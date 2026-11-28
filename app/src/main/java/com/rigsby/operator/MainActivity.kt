@@ -109,6 +109,7 @@ class MainActivity : Activity() {
         column.addView(serverButton)
         accountButton = button("Sign in with email") { if (pairing.keyId() == null) signIn() else signOut() }
         column.addView(accountButton)
+        column.addView(button("View memory") { viewMemory() })
         column.addView(button("Set unlock pattern") {
             startActivity(Intent(this, PatternSetupActivity::class.java))
         })
@@ -197,6 +198,50 @@ class MainActivity : Activity() {
                 refresh()
             }
         }.start()
+    }
+
+    /** The phone's copy of the memory, read-only: notes, then recent changes. Edits are made on a laptop. */
+    private fun viewMemory() {
+        Thread {
+            val replica = MemoryReplica.get(this)
+            val result = runCatching { MemoryReplica.notesOf(replica.read()) to replica.history() }
+            runOnUiThread {
+                val text = result.fold(
+                    onSuccess = { (notes, history) -> memoryText(notes, history) },
+                    onFailure = { e -> "Couldn't read the memory: ${e.message}" },
+                )
+                val body = TextView(this).apply {
+                    this.text = text
+                    setTextIsSelectable(true)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    setPadding(dp(24), dp(8), dp(24), dp(8))
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Memory")
+                    .setView(ScrollView(this).apply { addView(body) })
+                    .setPositiveButton("Close", null)
+                    .show()
+            }
+        }.start()
+    }
+
+    private fun memoryText(notes: List<String>, history: List<MemoryReplica.Change>): String = buildString {
+        if (notes.isEmpty()) {
+            append(
+                if (history.isEmpty()) "No memory on this phone yet. It arrives from your laptops while Rigsby runs here."
+                else "No notes.",
+            )
+        } else {
+            notes.forEachIndexed { i, note -> append("${i + 1}. $note\n") }
+        }
+        if (history.isNotEmpty()) {
+            append("\nRecent changes\n")
+            val format = java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.getDefault())
+            history.forEach { c ->
+                append("${format.format(java.util.Date(c.atMs))}  ${c.device}: ${c.message}\n")
+            }
+        }
+        append("\nRead-only here: change the memory on a laptop (rigsby memory) and it syncs to this phone.")
     }
 
     private fun signOut() {
