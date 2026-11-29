@@ -120,9 +120,7 @@ class CommandHandler(private val context: Context) {
             RouteResult.Json(JSONObject())
         }
         // Voice commands (voice/PhoneVoice.kt): run like a laptop's push-to-talk.
-        "/voice/outbox" -> RouteResult.Json(
-            JSONObject().put("text", com.rigsby.operator.voice.PhoneVoice.takeOutbox() ?: JSONObject.NULL),
-        )
+        "/voice/outbox" -> RouteResult.Json(com.rigsby.operator.voice.PhoneVoice.takeOutbox())
         "/voice/started" -> {
             com.rigsby.operator.voice.PhoneVoice.started(context, req.optString("error").ifEmpty { null })
             RouteResult.Json(JSONObject())

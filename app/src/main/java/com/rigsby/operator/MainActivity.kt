@@ -112,6 +112,7 @@ class MainActivity : Activity() {
         column.addView(button("Speak a command") {
             startActivity(Intent(this, com.rigsby.operator.voice.VoiceCommandActivity::class.java))
         })
+        column.addView(button("Type a command") { typeCommand() })
         column.addView(button("View jobs") { viewJobs() })
         column.addView(button("View memory") { viewMemory() })
         column.addView(button("Send clipboard") {
@@ -318,6 +319,31 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    /** A command typed on the phone: the same as saying it, without the speech recognition. */
+    private fun typeCommand() {
+        val field = android.widget.EditText(this).apply {
+            hint = "e.g. order a Coca-Cola can on Blinkit"
+            minLines = 2
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        val box = LinearLayout(this).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Type a command")
+            .setView(box)
+            .setPositiveButton("Send") { _, _ ->
+                com.rigsby.operator.voice.PhoneVoice.send(this, field.text.toString(), spoken = false)
+            }
+            .setNegativeButton("Cancel", null)
+            .create()
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dialog.show()
+        field.requestFocus()
     }
 
     /** The phone's copy of the memory, read-only: notes, then recent changes. Edits are made on a laptop. */
