@@ -115,6 +115,7 @@ class MainActivity : Activity() {
         column.addView(button("Type a command") { typeCommand() })
         column.addView(button("View jobs") { viewJobs() })
         column.addView(button("View memory") { viewMemory() })
+        column.addView(button("Rooms") { viewRooms() })
         column.addView(button("Send clipboard") {
             // In front, so the clipboard can be read here directly.
             val clip = getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
@@ -302,6 +303,123 @@ class MainActivity : Activity() {
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         dialog.show()
         field.requestFocus()
+    }
+
+    /** Rooms with other people's Rigsbys: current and previously connected ones; create, join, leave. */
+    private fun viewRooms() {
+        val rooms = com.rigsby.operator.rooms.PhoneRooms
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun section(title: String) = TextView(this).apply {
+            text = title
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(24), dp(12), dp(24), dp(4))
+        }
+        fun row(room: org.json.JSONObject, dim: Boolean) = TextView(this).apply {
+            text = rooms.row(room)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setPadding(dp(24), dp(10), dp(24), dp(10))
+            if (dim) alpha = 0.6f
+            setOnClickListener { showRoom(room) }
+        }
+        val update: () -> Unit = {
+            list.removeAllViews()
+            when {
+                rooms.error != null -> list.addView(section(rooms.error!!).apply { typeface = Typeface.DEFAULT })
+                !rooms.loaded -> list.addView(section("Asking your laptop…").apply { typeface = Typeface.DEFAULT })
+                else -> {
+                    list.addView(section("Current"))
+                    if (rooms.current.isEmpty()) list.addView(section("Not in any room yet.").apply { typeface = Typeface.DEFAULT })
+                    rooms.current.forEach { list.addView(row(it, false)) }
+                    if (rooms.previous.isNotEmpty()) list.addView(section("Previously connected"))
+                    rooms.previous.forEach { list.addView(row(it, true)) }
+                }
+            }
+        }
+        rooms.addListener(update)
+        rooms.refresh()
+        update()
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Rooms")
+            .setView(ScrollView(this).apply { addView(list) })
+            .setPositiveButton("Close", null)
+            .setNegativeButton("Create or join", null)
+            .setNeutralButton("Refresh", null)
+            .setOnDismissListener { rooms.removeListener(update) }
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { rooms.refresh() }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { roomForm() }
+    }
+
+    private fun showRoom(room: org.json.JSONObject) {
+        val rooms = com.rigsby.operator.rooms.PhoneRooms
+        val id = room.optString("room")
+        val body = TextView(this).apply {
+            text = rooms.details(room)
+            setTextIsSelectable(true)
+            setPadding(dp(24), dp(8), dp(24), dp(8))
+        }
+        val builder = AlertDialog.Builder(this)
+            .setTitle(id)
+            .setView(ScrollView(this).apply { addView(body) })
+            .setPositiveButton("Close", null)
+        if (room.optBoolean("active")) {
+            builder.setNeutralButton("My responsibilities") { _, _ ->
+                val field = android.widget.EditText(this).apply { setText(rooms.myResponsibilities(room)) }
+                AlertDialog.Builder(this).setTitle("Your responsibilities in $id").setView(field)
+                    .setPositiveButton("Save") { _, _ -> rooms.responsibilities(this, id, field.text.toString()) }
+                    .setNegativeButton("Cancel", null).show()
+            }
+            builder.setNegativeButton("Leave") { _, _ ->
+                AlertDialog.Builder(this).setMessage("Leave $id? You can join again with its ID and passkey.")
+                    .setPositiveButton("Leave") { _, _ -> rooms.leave(this, id) }
+                    .setNegativeButton("Stay", null).show()
+            }
+        }
+        builder.show()
+    }
+
+    /** Join a room with its ID and passkey, or create one (permanent, or for some hours). */
+    private fun roomForm() {
+        val rooms = com.rigsby.operator.rooms.PhoneRooms
+        val mode = android.widget.RadioGroup(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val join = android.widget.RadioButton(this).apply { text = "Join"; id = android.view.View.generateViewId() }
+        val create = android.widget.RadioButton(this).apply { text = "Create"; id = android.view.View.generateViewId() }
+        mode.addView(join)
+        mode.addView(create)
+        mode.check(join.id)
+        val roomId = android.widget.EditText(this).apply { hint = "Room ID, e.g. launch-team"; isSingleLine = true }
+        val passkey = android.widget.EditText(this).apply {
+            hint = "Passkey (8+ characters)"
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val hours = android.widget.EditText(this).apply {
+            hint = "Lasts how many hours (empty: permanent)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            visibility = android.view.View.GONE
+        }
+        val mine = android.widget.EditText(this).apply { hint = "Your responsibilities in the room" }
+        mode.setOnCheckedChangeListener { _, checked ->
+            hours.visibility = if (checked == create.id) android.view.View.VISIBLE else android.view.View.GONE
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            listOf(mode, roomId, passkey, hours, mine).forEach { addView(it) }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Create or join a room")
+            .setView(ScrollView(this).apply { addView(form) })
+            .setPositiveButton("OK") { _, _ ->
+                if (mode.checkedRadioButtonId == create.id) {
+                    rooms.create(this, roomId.text.toString(), passkey.text.toString(),
+                        hours.text.toString().toDoubleOrNull() ?: 0.0, mine.text.toString())
+                } else {
+                    rooms.join(this, roomId.text.toString(), passkey.text.toString(), mine.text.toString())
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     /** The phone's copy of the memory, read-only: notes, then recent changes. Edits are made on a laptop. */
