@@ -15,10 +15,14 @@ import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Claude Code jobs, as the phone sees them. Jobs are started by voice (voice/PhoneVoice.kt) or on a laptop
- * and run on a laptop with Claude Code; the phone keeps none and only shows them. [refresh] nudges the
- * server ("jobs"), which answers with /jobs/state: the jobs on every laptop online. Each change arrives as
- * /jobs/changed, and the phone says when a job ends.
+ * Claude Code jobs, as the phone sees them. Jobs run on a laptop with Claude Code; the phone keeps none.
+ * [refresh] nudges the server ("jobs"), which answers with /jobs/state: the whole list your laptops share
+ * (each job says which device triggered it and which laptop runs it; a laptop that is offline shows its
+ * last known state). Each change arrives as /jobs/changed, and the phone says when a job ends.
+ *
+ * The phone can start a job on a laptop it chooses ([create]) and cancel one ([cancel]): the action waits
+ * in [outbox], the phone nudges the server ("job_action"), the server fetches it with the sealed
+ * /jobs/outbox command, does it, and answers with /jobs/result.
  */
 object PhoneJobs {
     private val FINISHED = setOf("done", "failed", "cancelled", "interrupted")
@@ -36,7 +40,70 @@ object PhoneJobs {
     @Volatile var loaded = false
         private set
 
+    private val outbox = java.util.concurrent.atomic.AtomicReference<JSONObject?>(null)
+
     fun addListener(listener: () -> Unit) = listeners.add(listener)
+
+    /** Starts a job on `laptop` (a name from [laptops], or "" for whichever laptop is free). */
+    fun create(context: Context, prompt: String, laptop: String, `when`: String, folder: String): Boolean =
+        act(context, JSONObject().put("action", "create").put("prompt", prompt.trim()).put("laptop", laptop)
+            .put("when", `when`.trim()).put("folder", folder.trim()), "Sending the job…")
+
+    fun cancel(context: Context, id: String): Boolean =
+        act(context, JSONObject().put("action", "cancel").put("id", id), "Cancelling…")
+
+    private fun act(context: Context, action: JSONObject, saying: String): Boolean {
+        val app = context.applicationContext
+        outbox.set(action)
+        if (OperatorService.link?.nudge("job_action") != true) {
+            outbox.set(null)
+            toast(app, if (OperatorService.link == null) "Start Rigsby first." else "Not connected to the server.")
+            return false
+        }
+        toast(app, saying)
+        return true
+    }
+
+    /** The server collecting the action (once). */
+    fun takeOutbox(): JSONObject = outbox.getAndSet(null) ?: JSONObject()
+
+    fun result(context: Context, body: JSONObject) {
+        val message = body.optString("message").ifEmpty { if (body.optBoolean("ok")) "Done." else "That didn't work." }
+        OperatorLog.add(if (body.optBoolean("ok")) "Job: $message" else "Job not done: $message")
+        toast(context.applicationContext, message)
+    }
+
+    private fun toast(app: Context, message: String) {
+        main.post { Toast.makeText(app, message, Toast.LENGTH_LONG).show() }
+    }
+
+    fun isFinished(job: JSONObject) = job.optString("status") in FINISHED
+
+    /** One job, for its own dialog. */
+    fun details(job: JSONObject): String = buildString {
+        append("${job.optString("prompt")}\n\n")
+        append("Status: ${statusText(job)}\n")
+        append("Runs on: ${ranOn(job)}\n")
+        append("Triggered by: ${job.optString("created_by").ifEmpty { "?" }}\n")
+        job.optString("folder").takeIf { it.isNotEmpty() }?.let { append("Folder: $it\n") }
+        append("Job id: ${job.optString("id")}\n")
+        if (job.optString("status") == "running") job.optString("progress").takeIf { it.isNotEmpty() }?.let { append("\nNow: $it\n") }
+        job.optString("error").takeIf { it.isNotEmpty() }?.let { append("\nError: $it\n") }
+        job.optString("result").takeIf { it.isNotEmpty() }?.let { append("\n$it\n") }
+    }
+
+    /** One line per job for the list: what, its status, where it runs and who triggered it. */
+    fun row(job: JSONObject): String =
+        "${summary(job.optString("prompt"), 60)}\n${statusText(job)} · on ${ranOn(job)} · from ${job.optString("created_by").ifEmpty { "?" }}"
+
+    private fun ranOn(job: JSONObject): String =
+        job.optString("laptop_name").ifEmpty { "a laptop" } + if (job.has("laptop_online") && !job.optBoolean("laptop_online")) " (offline)" else ""
+
+    private fun statusText(job: JSONObject): String = when (val status = job.optString("status")) {
+        "queued" -> (job.optDouble("run_at", 0.0) * 1000).toLong().let { if (it > System.currentTimeMillis()) "scheduled ${time(it)}" else "next up" }
+        "running" -> "running"
+        else -> "$status ${time((job.optDouble("finished_at", 0.0) * 1000).toLong())}"
+    }
     fun removeListener(listener: () -> Unit) = listeners.remove(listener)
 
     /** Ask the server for the jobs on every laptop online; false (with [error] set) if it can't be asked. */
@@ -69,44 +136,7 @@ object PhoneJobs {
         val laptop = job.optString("laptop_name")
         OperatorLog.add("Job $id $status on $laptop")
         val app = context.applicationContext
-        val message = "Claude Code job $status on $laptop: ${summary(job.optString("prompt"))}"
-        main.post { Toast.makeText(app, message, Toast.LENGTH_LONG).show() }
-    }
-
-    /** The jobs as text for the read-only view: laptops, then scheduled and running, then finished. */
-    fun describe(): String = buildString {
-        error?.let { append("$it\n\n") }
-        if (!loaded) {
-            if (error == null) append("Asking your laptops…")
-            return@buildString
-        }
-        if (laptops.isEmpty()) append("No laptop is online. Jobs on laptops that are offline show when they are back.\n")
-        laptops.forEach { lap ->
-            val mark = if (lap.optBoolean("available")) "takes jobs" else "no jobs: ${lap.optString("reason")}"
-            append("${lap.optString("name")}: $mark\n")
-        }
-        val (active, finished) = jobs.partition { it.optString("status") !in FINISHED }
-        append("\nScheduled and running\n")
-        if (active.isEmpty()) append("Nothing.\n")
-        active.forEach { append(line(it)) }
-        append("\nFinished\n")
-        if (finished.isEmpty()) append("Nothing on the laptops online.\n")
-        finished.take(20).forEach { append(line(it)) }
-        append("\nRead-only here. Ask Rigsby by voice to start or cancel a job.")
-    }
-
-    private fun line(job: JSONObject): String = buildString {
-        val status = job.optString("status")
-        val at = when (status) {
-            "queued" -> (job.optDouble("run_at", 0.0) * 1000).toLong().let { if (it > System.currentTimeMillis()) "at ${time(it)}" else "next up" }
-            "running" -> "running"
-            else -> "$status ${time((job.optDouble("finished_at", 0.0) * 1000).toLong())}"
-        }
-        append("• ${summary(job.optString("prompt"), 70)}\n")
-        append("   $at · ${job.optString("laptop_name")} · ${job.optString("folder")}\n")
-        if (status == "running") job.optString("progress").takeIf { it.isNotEmpty() }?.let { append("   now: ${summary(it, 70)}\n") }
-        job.optString("error").takeIf { it.isNotEmpty() }?.let { append("   error: ${summary(it, 120)}\n") }
-        if (status == "done") job.optString("result").takeIf { it.isNotEmpty() }?.let { append("   ${summary(it, 160)}\n") }
+        toast(app, "Claude Code job $status on $laptop: ${summary(job.optString("prompt"))}")
     }
 
     private fun time(ms: Long): String {
