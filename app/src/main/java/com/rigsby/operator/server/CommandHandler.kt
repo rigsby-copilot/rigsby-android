@@ -152,6 +152,16 @@ class CommandHandler(private val context: Context) {
             RouteResult.Json(JSONObject())
         }
         "/jobs/outbox" -> RouteResult.Json(com.rigsby.operator.jobs.PhoneJobs.takeOutbox())
+        // Rooms (rooms/PhoneRooms.kt): kept on the laptops, shown and changed here through the server.
+        "/rooms/state" -> {
+            com.rigsby.operator.rooms.PhoneRooms.state(req)
+            RouteResult.Json(JSONObject())
+        }
+        "/rooms/outbox" -> RouteResult.Json(com.rigsby.operator.rooms.PhoneRooms.takeOutbox())
+        "/rooms/result" -> {
+            com.rigsby.operator.rooms.PhoneRooms.result(context, req)
+            RouteResult.Json(JSONObject())
+        }
         "/jobs/result" -> {
             com.rigsby.operator.jobs.PhoneJobs.result(context, req)
             RouteResult.Json(JSONObject())
