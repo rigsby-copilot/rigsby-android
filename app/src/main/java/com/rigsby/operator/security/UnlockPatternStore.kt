@@ -12,7 +12,8 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * The user's lock-screen pattern, encrypted with a non-exportable Android Keystore key.
  * It never leaves the phone: no endpoint returns it. Dots are numbered 0-8, row by row.
- * Besides the lock screen it may only be drawn on the unlock prompt of apps in [allowedApps].
+ * It may be drawn on the lock screen and on any app's own unlock prompt, each time only after the
+ * user approves on the laptop (with their fingerprint where the laptop has a reader).
  *
  * After a failed unlock, replay is paused until the pattern is saved again, so a wrong
  * pattern can never burn through the lock screen's attempts.
@@ -23,13 +24,6 @@ class UnlockPatternStore private constructor(context: Context) {
     fun isSaved(): Boolean = prefs.contains(KEY_CT)
 
     fun isPaused(): Boolean = prefs.getBoolean(KEY_PAUSED, false)
-
-    /** Apps whose own unlock prompt may receive the pattern. Editable only in the phone's UI. */
-    fun allowedApps(): Set<String> = prefs.getStringSet(KEY_APPS, emptySet())!!.toSet()
-
-    fun setAllowedApps(packages: Set<String>) {
-        prefs.edit().putStringSet(KEY_APPS, packages.map { it.trim() }.filter { it.isNotEmpty() }.toSet()).apply()
-    }
 
     fun pause() {
         prefs.edit().putBoolean(KEY_PAUSED, true).apply()
@@ -56,7 +50,7 @@ class UnlockPatternStore private constructor(context: Context) {
     }
 
     fun clear() {
-        prefs.edit().remove(KEY_IV).remove(KEY_CT).remove(KEY_PAUSED).commit()
+        prefs.edit().remove(KEY_IV).remove(KEY_CT).remove(KEY_PAUSED).remove(KEY_APPS).commit()
         keyStore().deleteEntry(ALIAS)
     }
 
@@ -82,7 +76,7 @@ class UnlockPatternStore private constructor(context: Context) {
         private const val KEY_IV = "iv"
         private const val KEY_CT = "ct"
         private const val KEY_PAUSED = "paused_after_failure"
-        private const val KEY_APPS = "allowed_apps"
+        private const val KEY_APPS = "allowed_apps"  // the old per-app list (no longer used); removed on clear
 
         fun isValid(dots: List<Int>): Boolean =
             dots.size in 4..9 && dots.all { it in 0..8 } && dots.toSet().size == dots.size

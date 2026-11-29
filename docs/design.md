@@ -108,7 +108,7 @@ Constants: `VERSION = "0.2.0"` (sent in the connect `hello`).
 The status and control screen, built in code inside a `ScrollView` that respects window insets (needed for edge-to-edge on Android 15).
 - Asks for `POST_NOTIFICATIONS` on Android 13+.
 - Status: accessibility, the server connection ("connected to …", "connecting", "not connected (why); retrying", or what to set up), pairing fingerprint, unlock pattern, time since the last command.
-- Buttons: **Open accessibility settings**, **Start/Stop Rigsby** (signs in first when there is no key, and starts Rigsby once signed in), **Sign in with email** / **Sign out** (one button; sign-in asks for the email, runs `Enrollment` on a background thread, asks for the emailed code in a dialog, again with the error after a wrong code, then saves the key and reconnects the link), **Set unlock pattern** (opens `PatternSetupActivity`), **Apps allowed to use the pattern** (a dialog with one package name per line), and **Clear unlock pattern**. Sign out stops Rigsby and deletes the key.
+- Buttons: **Open accessibility settings**, **Start/Stop Rigsby** (signs in first when there is no key, and starts Rigsby once signed in), **Sign in with email** / **Sign out** (one button; sign-in asks for the email, runs `Enrollment` on a background thread, asks for the emailed code in a dialog, again with the error after a wrong code, then saves the key and reconnects the link), **Set unlock pattern** (opens `PatternSetupActivity`), and **Clear unlock pattern**. Sign out stops Rigsby and deletes the key.
 - `refresh()` runs every second while the screen is visible: whether Rigsby runs (and for how long), the connection, account and fingerprint, memory (`MemoryReplica.summary()`: notes, last change, last sync, read every 5 s off the main thread), accessibility, unlock pattern, time since the last command, and the `OperatorLog` entries.
 - `localIpv4()` returns the first non-loopback IPv4 address, preferring `wlan*` interfaces.
 
@@ -145,7 +145,7 @@ Input primitives in physical screen pixels.
 ### `input/LockScreenUnlocker.kt`
 Draws the saved pattern in only two places, with one attempt per call. A failure pauses replay so the phone's attempt limit can't be used up.
 - `unlockLockScreen()` acquires a wake lock and looks for the pattern grid. If the clock screen hides it, it swipes up first. It draws the pattern and waits up to 3 s for the keyguard to clear. Errors: `pattern_view_not_found` (for example if the lock is a PIN), `unlock_failed` (which pauses replay).
-- `unlockAppPrompt()` requires the phone to be unlocked, a prompt to be showing, and the app under the prompt to be in `allowedApps()`. If it's a biometric prompt, it taps "Use pattern" (`button_use_credential`, or a label matching `use … pattern|pin|password|screen lock`). Right before drawing it checks again that the app under the prompt hasn't changed (`prompt_changed`).
+- `unlockAppPrompt()` requires the phone to be unlocked, a prompt to be showing, (any app: each use is approved on the laptop, with the user's fingerprint where the laptop has a reader). If it's a biometric prompt, it taps "Use pattern" (`button_use_credential`, or a label matching `use … pattern|pin|password|screen lock`). Right before drawing it checks again that the app under the prompt hasn't changed (`prompt_changed`).
 - `appUnderPrompt()` uses the most recent foreground app other than the prompt's host (System UI or a vendor biometric app). If there isn't one, it falls back to the top application window.
 - `findPatternNode()` searches all window roots for resource ids `lockpattern*`, `lock_pattern*` or `pattern_view`, or for classes ending in `LockPatternView` or `PatternView`.
 - `drawPattern()` maps dots 0–8 onto a 3×3 grid in the centred square of the view, at 250 ms per dot (minimum 800 ms).
@@ -199,7 +199,7 @@ Runs `/ws/enroll` over OkHttp on a background thread: sends `start`, waits for `
 ### `security/UnlockPatternStore.kt`
 A singleton that stores the lock-screen pattern, encrypted with a non-exportable Android Keystore AES-256-GCM key (alias `rigsby_unlock_pattern`). No endpoint ever returns the pattern.
 - `save(dots)` (validated with `isValid`: 4–9 distinct dots in 0–8, which also clears the pause), `load()`, `clear()` (also deletes the key), `isSaved()`, `isPaused()` and `pause()`.
-- `allowedApps()` and `setAllowedApps()` control which apps' unlock prompts may receive the pattern. They can only be edited in the phone's UI.
+- The pattern may go to the lock screen and to any app's unlock prompt; there is no per-app list (an old one is deleted on Clear). Every use needs the user's approval on the laptop, with their fingerprint where the laptop has a reader.
 
 ### `server/OperatorLog.kt`
 An in-memory log of up to 40 timestamped entries shown in `MainActivity`, plus `lastRequestAtMs` (`markRequest()`).

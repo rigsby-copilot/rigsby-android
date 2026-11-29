@@ -54,9 +54,6 @@ class LockScreenUnlocker(
         if (keyguard.isKeyguardLocked) throw ApiException("locked", "The lock screen is showing; unlock that first")
         val app = appUnderPrompt()
             ?: throw ApiException("no_app_prompt", "No unlock prompt is showing over an app")
-        if (app !in store.allowedApps()) {
-            throw ApiException("app_not_allowed", "$app is not allowed to use the saved pattern (set this in the Rigsby app)")
-        }
         val pattern = loadPattern()
         var grid = findPatternGrid()
         if (grid == null) {

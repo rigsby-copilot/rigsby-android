@@ -129,7 +129,6 @@ class MainActivity : Activity() {
         column.addView(button("Set unlock pattern") {
             startActivity(Intent(this, PatternSetupActivity::class.java))
         })
-        column.addView(button("Apps allowed to use the pattern") { editAllowedApps() })
         column.addView(button("Clear unlock pattern") {
             unlockStore.clear()
             refresh()
@@ -517,27 +516,6 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun editAllowedApps() {
-        val field = android.widget.EditText(this).apply {
-            setText(unlockStore.allowedApps().sorted().joinToString("\n"))
-            hint = "com.azure.authenticator"
-            typeface = Typeface.MONOSPACE
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Apps allowed to use the pattern")
-            .setMessage(
-                "Besides the lock screen, Rigsby may enter your pattern only in the unlock prompt of these apps " +
-                    "(one package name per line), and only after you approve on the laptop each time.",
-            )
-            .setView(field)
-            .setPositiveButton("Save") { _, _ ->
-                unlockStore.setAllowedApps(field.text.split('\n', ',', ' ').toSet())
-                refresh()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
     private fun refresh() {
         val accessibility = when {
             RigsbyAccessibilityService.instance != null -> "connected"
@@ -568,9 +546,7 @@ class MainActivity : Activity() {
         val pattern = when {
             !unlockStore.isSaved() -> "not set"
             unlockStore.isPaused() -> "PAUSED after a failed unlock; set it again"
-            else -> unlockStore.allowedApps().let { apps ->
-                if (apps.isEmpty()) "saved (lock screen only)" else "saved (lock screen + ${apps.sorted().joinToString()})"
-            }
+            else -> "saved (lock screen and apps' unlock prompts, each approved with your fingerprint on the laptop)"
         }
         statusText.text = "Rigsby: $rigsby\nServer: $server\nAccount: $account\nMemory: $memory\n" +
             "Accessibility: $accessibility\nUnlock pattern: $pattern\nLast command: $last"
