@@ -9,6 +9,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Atlas ride recording (atlas/): GPS in a foreground service started from the Atlas screen, so
+         background location is not needed; the catch-up upload job survives reboots. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Needed to list and launch launcher apps on Android 11+ (package visibility). -->
     <queries>
@@ -35,6 +41,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Atlas: record rides and upload them to your Atlas server. -->
+        <activity
+            android:name=".atlas.AtlasActivity"
+            android:exported="false"
+            android:label="@string/atlas_title" />
+
+        <service
+            android:name=".atlas.RecorderService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <service
+            android:name=".atlas.UploadJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <activity
             android:name=".ui.PatternSetupActivity"

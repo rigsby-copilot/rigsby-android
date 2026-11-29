@@ -4,9 +4,9 @@ plugins {
 }
 
 // The Rigsby server the app connects to, fixed at build time: RIGSBY_SERVER_URL from the environment,
-// else from the repository's .env (only that key is read), else the production server.
+// else from this repository's .env (only that key is read), else the production server.
 val rigsbyServerUrl: String = System.getenv("RIGSBY_SERVER_URL")?.trim()?.takeIf { it.isNotEmpty() }
-    ?: rootDir.parentFile.resolve(".env").takeIf { it.isFile }?.readLines()
+    ?: rootDir.resolve(".env").takeIf { it.isFile }?.readLines()
         ?.map { it.trim().removePrefix("export ") }
         ?.firstOrNull { it.substringBefore("=").trim() == "RIGSBY_SERVER_URL" }
         ?.substringAfter("=")?.trim()?.trim('"', '\'')?.takeIf { it.isNotEmpty() }
@@ -17,11 +17,12 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.rigsby.operator"
+        // Rigsby Android: Rigsby Operator and the Atlas ride recorder in one app.
+        applicationId = "com.rigsby.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         buildConfigField("String", "SERVER_URL", "\"$rigsbyServerUrl\"")
     }
 
@@ -43,6 +44,14 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    testOptions {
+        unitTests.all {
+            // Atlas's end-to-end upload test runs only when these are set (against a real Atlas server).
+            it.environment("ATLAS_E2E_URL", System.getenv("ATLAS_E2E_URL") ?: "")
+            it.environment("ATLAS_E2E_TOKEN", System.getenv("ATLAS_E2E_TOKEN") ?: "")
+        }
+    }
 }
 
 dependencies {
@@ -52,4 +61,6 @@ dependencies {
     // that targets Java 8 APIs, which Android provides.
     implementation("org.eclipse.jgit:org.eclipse.jgit:5.13.3.202401111512-r")
     testImplementation("junit:junit:4.13.2")
+    // The real org.json for JVM tests (android.jar only has stubs); the Atlas tests use it.
+    testImplementation("org.json:json:20240303")
 }

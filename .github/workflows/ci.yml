@@ -1,0 +1,51 @@
+# Builds the app and runs its unit tests on every pull request and push to main. On a version tag
+# (v0.3.0), attaches the APK to a GitHub release.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build and test
+        env:
+          # The server the app signs in to (a repository variable; the default otherwise).
+          RIGSBY_SERVER_URL: ${{ vars.RIGSBY_SERVER_URL }}
+        run: ./gradlew assembleDebug testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+      - name: Attach the APK to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv app-debug.apk "rigsby-android-${GITHUB_REF_NAME}.apk"
+          gh release create "$GITHUB_REF_NAME" "rigsby-android-${GITHUB_REF_NAME}.apk" \
+            --repo "$GITHUB_REPOSITORY" --title "Rigsby Android ${GITHUB_REF_NAME}" --generate-notes

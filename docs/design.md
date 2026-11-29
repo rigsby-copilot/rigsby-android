@@ -1,4 +1,4 @@
-# Android (Rigsby Operator)
+# Rigsby Android (formerly Rigsby Operator, now with the Atlas ride recorder)
 
 The phone side of Rigsby: a small Android app (`com.rigsby.operator`) that acts as the Rigsby server's hands and eyes. It dials out to the server over a WebSocket and uses an Accessibility Service to read the UI tree, take screenshots, dispatch gestures, type text and launch apps. The phone makes no decisions: every command comes from the paired Rigsby server and must be encrypted and authenticated with the pairing key.
 

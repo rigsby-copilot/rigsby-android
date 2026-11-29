@@ -2,8 +2,9 @@
 <!--
   The operator connects out to the user's Rigsby server: wss:// behind nginx in production, but
   often plain ws:// to a laptop on the home network while testing (ws://192.168.x.x:8770). Every
-  command and reply is sealed with the pairing key either way, so cleartext is allowed. The app
-  makes no other outbound connections.
+  command and reply is sealed with the pairing key either way, so cleartext is allowed. Atlas ride
+  uploads go to the Atlas server the user typed in (https, or plain http on their own network). The
+  app makes no other outbound connections.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />

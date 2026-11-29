@@ -83,7 +83,7 @@ class MainActivity : Activity() {
             setPadding(pad, pad, pad, pad)
         }
         column.addView(TextView(this).apply {
-            text = "Rigsby Operator"
+            text = "Rigsby"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             typeface = Typeface.DEFAULT_BOLD
         })
@@ -116,6 +116,9 @@ class MainActivity : Activity() {
         column.addView(button("View jobs") { viewJobs() })
         column.addView(button("View memory") { viewMemory() })
         column.addView(button("Rooms") { viewRooms() })
+        column.addView(button("Atlas: record rides") {
+            startActivity(Intent(this, com.rigsby.operator.atlas.AtlasActivity::class.java))
+        })
         column.addView(button("Send clipboard") {
             // In front, so the clipboard can be read here directly.
             val clip = getSystemService(android.content.ClipboardManager::class.java)?.primaryClip

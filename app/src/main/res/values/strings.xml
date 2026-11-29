@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Rigsby Operator</string>
-    <string name="accessibility_label">Rigsby Operator</string>
+    <string name="app_name">Rigsby</string>
+    <string name="accessibility_label">Rigsby</string>
+    <string name="atlas_title">Atlas: ride recording</string>
     <string name="accessibility_description">Lets your own Rigsby server see the screen and perform taps, swipes, text entry and navigation on this phone. Commands are only accepted from a server you explicitly paired.</string>
     <string name="send_clipboard">Send to Rigsby</string>
     <string name="speak_to_rigsby">Speak to Rigsby</string>

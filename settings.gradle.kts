@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "rigsby-operator"
+rootProject.name = "rigsby-android"
 include(":app")
