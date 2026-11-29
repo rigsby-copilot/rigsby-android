@@ -136,9 +136,14 @@ object PhoneRooms {
             append("\n\nLatest messages\n")
             messages.forEach { m ->
                 val who = if (m.optString("from") == you) "You" else m.optString("name").ifEmpty { m.optString("from") }
-                val to = m.optJSONArray("to")
-                val names = (0 until (to?.length() ?: 0)).map { i -> to!!.optString(i).let { if (it == you) "you" else it } }
-                append("• $who → ${names.joinToString(", ").ifEmpty { "everyone" }}: ${m.optString("text")}\n")
+                val toList = m.optJSONArray("to")
+                val names = (0 until (toList?.length() ?: 0)).map { i -> toList!!.optString(i).let { if (it == you) "you" else it } }
+                val to = names.joinToString(", ").ifEmpty { "everyone" }
+                when (m.optString("kind")) {
+                    "request" -> append("• $who asks $to's Rigsby [${m.optString("id").take(8)}]: ${m.optString("text")}\n")
+                    "reply" -> append("• $who → $to: ${m.optString("status")}: ${m.optString("text")}\n")
+                    else -> append("• $who → $to: ${m.optString("text")}\n")
+                }
             }
         }
         append("\n\nEdit collaboration.md and send messages in the portal on a laptop (Rooms tab), or: rigsby room send ROOM \"…\"")
