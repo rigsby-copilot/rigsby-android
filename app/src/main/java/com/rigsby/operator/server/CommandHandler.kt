@@ -153,6 +153,11 @@ class CommandHandler(private val context: Context) {
         }
         "/jobs/outbox" -> RouteResult.Json(com.rigsby.operator.jobs.PhoneJobs.takeOutbox())
         // Rooms (rooms/PhoneRooms.kt): kept on the laptops, shown and changed here through the server.
+        // The server signed this phone out (its email is no longer allowed): SignedOut.kt.
+        "/account/signed_out" -> {
+            SignedOut.handle(context, req.optString("reason"))
+            RouteResult.Json(JSONObject())
+        }
         "/rooms/state" -> {
             com.rigsby.operator.rooms.PhoneRooms.state(req)
             RouteResult.Json(JSONObject())
