@@ -20,9 +20,10 @@ import java.util.concurrent.CopyOnWriteArrayList
  * (each job says which device triggered it and which laptop runs it; a laptop that is offline shows its
  * last known state). Each change arrives as /jobs/changed, and the phone says when a job ends.
  *
- * The phone can start a job on a laptop it chooses ([create]) and cancel one ([cancel]): the action waits
- * in [outbox], the phone nudges the server ("job_action"), the server fetches it with the sealed
- * /jobs/outbox command, does it, and answers with /jobs/result.
+ * Jobs are started by a command, spoken or typed ("…on office mac" picks the laptop); this list is for
+ * viewing them, and cancelling one ([cancel]): the action waits in [outbox], the phone nudges the server
+ * ("job_action"), the server fetches it with the sealed /jobs/outbox command, does it, and answers with
+ * /jobs/result.
  */
 object PhoneJobs {
     private val FINISHED = setOf("done", "failed", "cancelled", "interrupted")
@@ -43,11 +44,6 @@ object PhoneJobs {
     private val outbox = java.util.concurrent.atomic.AtomicReference<JSONObject?>(null)
 
     fun addListener(listener: () -> Unit) = listeners.add(listener)
-
-    /** Starts a job on `laptop` (a name from [laptops], or "" for whichever laptop is free). */
-    fun create(context: Context, prompt: String, laptop: String, `when`: String, folder: String): Boolean =
-        act(context, JSONObject().put("action", "create").put("prompt", prompt.trim()).put("laptop", laptop)
-            .put("when", `when`.trim()).put("folder", folder.trim()), "Sending the job…")
 
     fun cancel(context: Context, id: String): Boolean =
         act(context, JSONObject().put("action", "cancel").put("id", id), "Cancelling…")
@@ -106,17 +102,31 @@ object PhoneJobs {
     }
     fun removeListener(listener: () -> Unit) = listeners.remove(listener)
 
-    /** Ask the server for the jobs on every laptop online; false (with [error] set) if it can't be asked. */
+    private const val ANSWER_TIMEOUT_MS = 45_000L
+    private var asking = 0
+
+    /** Ask the server for the job list; false (with [error] set) if it can't be asked. If no answer
+     *  comes within [ANSWER_TIMEOUT_MS], [error] says so instead of "Asking your laptops…" forever. */
     fun refresh(): Boolean {
         val asked = OperatorService.link?.nudge("jobs") == true
         if (!asked) {
             error = if (OperatorService.link == null) "Start Rigsby to see your jobs." else "Not connected to the server."
             notifyListeners()
+            return false
         }
-        return asked
+        val ask = synchronized(this) { ++asking }
+        main.postDelayed({
+            val stillWaiting = synchronized(this) { ask == asking }
+            if (stillWaiting) {
+                error = "The server didn't answer with the job list. Is it up to date? (on the server: git pull, then python3 install.py server)"
+                notifyListeners()
+            }
+        }, ANSWER_TIMEOUT_MS)
+        return true
     }
 
     fun state(body: JSONObject) {
+        synchronized(this) { asking++ }   // answered: the pending timeout no longer applies
         jobs = list(body.optJSONArray("jobs"))
         laptops = list(body.optJSONArray("laptops"))
         error = body.optString("error").ifEmpty { null }

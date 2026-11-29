@@ -211,7 +211,8 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    /** The job list your laptops share: tap a job for its details (and Cancel); New job picks the laptop. */
+    /** The job list your laptops share, to view: tap a job for its details (and Cancel). Jobs are started
+     *  by a command, spoken or typed ("…on office mac" picks the laptop). */
     private fun viewJobs() {
         val jobs = com.rigsby.operator.jobs.PhoneJobs
         val header = TextView(this).apply {
@@ -254,12 +255,10 @@ class MainActivity : Activity() {
             .setTitle("Claude Code jobs")
             .setView(ScrollView(this).apply { addView(content) })
             .setPositiveButton("Close", null)
-            .setNegativeButton("New job", null)
             .setNeutralButton("Refresh", null)
             .setOnDismissListener { jobs.removeListener(update) }
             .show()
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { jobs.refresh() }  // keeps it open
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { newJob() }
     }
 
     private fun showJob(job: org.json.JSONObject) {
@@ -278,47 +277,6 @@ class MainActivity : Activity() {
             }
         }
         builder.show()
-    }
-
-    /** A new job: what to do, which laptop runs it, and when. */
-    private fun newJob() {
-        val jobs = com.rigsby.operator.jobs.PhoneJobs
-        val able = jobs.laptops.filter { it.optBoolean("available") }.map { it.optString("name") }
-        if (jobs.loaded && able.isEmpty()) {
-            AlertDialog.Builder(this).setMessage("No laptop that takes jobs is online (Claude Code signed in, Rigsby running).")
-                .setPositiveButton("OK", null).show()
-            return
-        }
-        val choices = listOf("Any free laptop") + able
-        val prompt = android.widget.EditText(this).apply { hint = "What should Claude Code do?"; minLines = 3 }
-        val laptop = android.widget.Spinner(this).apply {
-            adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, choices)
-        }
-        val time = android.widget.EditText(this).apply { hint = "When (empty = now; 18:30, in 2h, tomorrow 9:00)"; isSingleLine = true }
-        val folder = android.widget.EditText(this).apply { hint = "Folder on that laptop (optional, e.g. ~/projects/rigsby)"; isSingleLine = true }
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(8))
-            addView(prompt)
-            addView(TextView(this@MainActivity).apply { text = "Run on"; setPadding(0, dp(12), 0, 0) })
-            addView(laptop)
-            addView(time)
-            addView(folder)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("New Claude Code job")
-            .setView(ScrollView(this).apply { addView(form) })
-            .setPositiveButton("Send") { _, _ ->
-                val text = prompt.text.toString()
-                if (text.isBlank()) {
-                    android.widget.Toast.makeText(this, "The job needs a prompt.", android.widget.Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                val chosen = if (laptop.selectedItemPosition <= 0) "" else choices[laptop.selectedItemPosition]
-                jobs.create(this, text, chosen, time.text.toString(), folder.text.toString())
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
     }
 
     /** A command typed on the phone: the same as saying it, without the speech recognition. */
