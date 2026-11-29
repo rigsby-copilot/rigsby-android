@@ -22,9 +22,10 @@ object LockState {
             .put("screen_on", power.isInteractive)
             .put("pattern_saved", store.isSaved())
             .put("pattern_paused", store.isPaused())
-            // An unlock prompt over an app: which app, and whether the user allowed the pattern there.
+            // An unlock prompt over an app: which app. Any app may get the pattern, approved on the laptop each time;
+            // app_prompt_allowed stays for servers that still check it.
             .put("app_prompt", promptApp ?: JSONObject.NULL)
-            .put("app_prompt_allowed", promptApp != null && promptApp in store.allowedApps())
+            .put("app_prompt_allowed", promptApp != null)
             .put("recent_apps", org.json.JSONArray(RigsbyAccessibilityService.recentForegroundApps()))
     }
 }
