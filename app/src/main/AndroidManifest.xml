@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Push-to-talk listens until you tap Done (VoiceCommandActivity). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Reconnects to the Rigsby server as soon as a network comes back. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -63,7 +65,7 @@
             android:excludeFromRecents="true"
             android:exported="false" />
 
-        <!-- Push-to-talk: opens the speech recognizer, sends what you said to Rigsby, finishes at once. -->
+        <!-- Push-to-talk: listens until you tap Done, sends what you said to Rigsby, closes. -->
         <activity
             android:name=".voice.VoiceCommandActivity"
             android:exported="false"
@@ -71,7 +73,7 @@
             android:noHistory="false"
             android:taskAffinity=""
             android:label="@string/speak_to_rigsby"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar" />
 
         <!-- Answers and approvals typed or tapped in Rigsby's question notifications. -->
         <receiver
