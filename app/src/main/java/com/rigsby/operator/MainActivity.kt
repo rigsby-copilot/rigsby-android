@@ -210,27 +210,114 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    /** Claude Code jobs on every laptop online, read-only; it updates while open (jobs/PhoneJobs.kt). */
+    /** The job list your laptops share: tap a job for its details (and Cancel); New job picks the laptop. */
     private fun viewJobs() {
         val jobs = com.rigsby.operator.jobs.PhoneJobs
-        val body = TextView(this).apply {
-            setTextIsSelectable(true)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setPadding(dp(24), dp(8), dp(24), dp(8))
+        val header = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setPadding(dp(24), dp(4), dp(24), dp(8))
         }
-        val update: () -> Unit = { body.text = jobs.describe() }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val update: () -> Unit = {
+            header.text = when {
+                jobs.error != null -> jobs.error
+                !jobs.loaded -> "Asking your laptops…"
+                jobs.laptops.isEmpty() -> "No laptop is online; jobs show as last known."
+                else -> jobs.laptops.joinToString("\n") { lap ->
+                    lap.optString("name") + if (lap.optBoolean("available")) ": takes jobs" else ": no jobs (${lap.optString("reason")})"
+                }
+            }
+            list.removeAllViews()
+            if (jobs.loaded && jobs.jobs.isEmpty()) {
+                list.addView(TextView(this).apply { text = "No jobs yet."; setPadding(dp(24), dp(8), dp(24), dp(8)) })
+            }
+            jobs.jobs.forEach { job ->
+                list.addView(TextView(this).apply {
+                    text = jobs.row(job)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    setPadding(dp(24), dp(10), dp(24), dp(10))
+                    if (jobs.isFinished(job)) alpha = 0.6f
+                    setOnClickListener { showJob(job) }
+                })
+            }
+        }
         jobs.addListener(update)
         jobs.refresh()
         update()
-        AlertDialog.Builder(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(header)
+            addView(list)
+        }
+        val dialog = AlertDialog.Builder(this)
             .setTitle("Claude Code jobs")
-            .setView(ScrollView(this).apply { addView(body) })
+            .setView(ScrollView(this).apply { addView(content) })
             .setPositiveButton("Close", null)
+            .setNegativeButton("New job", null)
             .setNeutralButton("Refresh", null)
             .setOnDismissListener { jobs.removeListener(update) }
             .show()
-            .getButton(AlertDialog.BUTTON_NEUTRAL)
-            .setOnClickListener { jobs.refresh() }  // keeps the dialog open
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { jobs.refresh() }  // keeps it open
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { newJob() }
+    }
+
+    private fun showJob(job: org.json.JSONObject) {
+        val jobs = com.rigsby.operator.jobs.PhoneJobs
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Job ${job.optString("id")}")
+            .setMessage(jobs.details(job))
+            .setPositiveButton("Close", null)
+        if (!jobs.isFinished(job)) {
+            builder.setNegativeButton("Cancel job") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setMessage("Cancel this job on ${job.optString("laptop_name")}?")
+                    .setPositiveButton("Cancel job") { _, _ -> jobs.cancel(this, job.optString("id")) }
+                    .setNegativeButton("Keep it", null)
+                    .show()
+            }
+        }
+        builder.show()
+    }
+
+    /** A new job: what to do, which laptop runs it, and when. */
+    private fun newJob() {
+        val jobs = com.rigsby.operator.jobs.PhoneJobs
+        val able = jobs.laptops.filter { it.optBoolean("available") }.map { it.optString("name") }
+        if (jobs.loaded && able.isEmpty()) {
+            AlertDialog.Builder(this).setMessage("No laptop that takes jobs is online (Claude Code signed in, Rigsby running).")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val choices = listOf("Any free laptop") + able
+        val prompt = android.widget.EditText(this).apply { hint = "What should Claude Code do?"; minLines = 3 }
+        val laptop = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, choices)
+        }
+        val time = android.widget.EditText(this).apply { hint = "When (empty = now; 18:30, in 2h, tomorrow 9:00)"; isSingleLine = true }
+        val folder = android.widget.EditText(this).apply { hint = "Folder on that laptop (optional, e.g. ~/projects/rigsby)"; isSingleLine = true }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(prompt)
+            addView(TextView(this@MainActivity).apply { text = "Run on"; setPadding(0, dp(12), 0, 0) })
+            addView(laptop)
+            addView(time)
+            addView(folder)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("New Claude Code job")
+            .setView(ScrollView(this).apply { addView(form) })
+            .setPositiveButton("Send") { _, _ ->
+                val text = prompt.text.toString()
+                if (text.isBlank()) {
+                    android.widget.Toast.makeText(this, "The job needs a prompt.", android.widget.Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val chosen = if (laptop.selectedItemPosition <= 0) "" else choices[laptop.selectedItemPosition]
+                jobs.create(this, text, chosen, time.text.toString(), folder.text.toString())
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     /** The phone's copy of the memory, read-only: notes, then recent changes. Edits are made on a laptop. */

@@ -153,6 +153,11 @@ class CommandHandler(private val context: Context) {
             req.optJSONObject("job")?.let { com.rigsby.operator.jobs.PhoneJobs.changed(context, it) }
             RouteResult.Json(JSONObject())
         }
+        "/jobs/outbox" -> RouteResult.Json(com.rigsby.operator.jobs.PhoneJobs.takeOutbox())
+        "/jobs/result" -> {
+            com.rigsby.operator.jobs.PhoneJobs.result(context, req)
+            RouteResult.Json(JSONObject())
+        }
         "/device/lock_state" -> RouteResult.Json(LockState.collect(context))
         "/device/unlock" -> {
             val unlocker = LockScreenUnlocker(RigsbyAccessibilityService.require(), UnlockPatternStore.get(context))
