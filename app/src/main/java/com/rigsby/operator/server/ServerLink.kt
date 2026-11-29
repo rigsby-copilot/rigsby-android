@@ -94,10 +94,10 @@ class ServerLink(context: Context) {
         retry?.cancel(false)
         retry = null
         if (stopped || socket != null) return
-        val url = ServerConfig.url
+        val url = ServerConfig.url(app)
         val key = PairingStore.get(app).key()
         if (url == null || key == null) {
-            setState(State.NOT_SET_UP, if (url == null) "This build has no valid server URL" else "Sign in with email")
+            setState(State.NOT_SET_UP, if (key == null) "Sign in with email" else "No valid server URL: sign in again")
             return
         }
         setState(State.CONNECTING, null)

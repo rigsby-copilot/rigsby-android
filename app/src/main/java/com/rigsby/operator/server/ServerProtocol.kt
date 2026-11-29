@@ -22,6 +22,39 @@ object ServerProtocol {
      * `https://host`, `wss://host`, `host:8770` -> the server's base WebSocket URL with no trailing
      * slash, or null when it is not a usable URL. Query strings, fragments and user info are refused.
      */
+    /**
+     * A server the user typed at sign-in, like `rigsby setup --server` on a laptop: https://host,
+     * wss://host or a bare host (-> wss://host), with an optional :port. Plain http:// / ws:// only for
+     * this device or a private network, since the sign-in code crosses the connection. Throws
+     * IllegalArgumentException with a message for people. Never looks the host up (no DNS).
+     */
+    fun cleanServerUrl(input: String?): String {
+        val raw = input?.trim().orEmpty()
+        require(raw.isNotEmpty()) { "Enter your Rigsby server's address, e.g. https://rigsby.example.com" }
+        val url = normalizeUrl(if (raw.contains("://")) raw else "wss://$raw")
+            ?: throw IllegalArgumentException("$raw isn't a server address; use e.g. https://rigsby.example.com")
+        val uri = URI(url)
+        require(uri.rawPath.isNullOrEmpty() || uri.rawPath == "/") {
+            "$raw isn't a server address; leave out the path (e.g. https://rigsby.example.com)"
+        }
+        require(url.startsWith("wss://") || isLocalHost(uri.host)) {
+            "Use https:// for a server on the internet; plain http:// is only for your own network."
+        }
+        return url
+    }
+
+    /** localhost, *.local, loopback and private IPv4 ranges, or IPv6 loopback / unique-local. */
+    fun isLocalHost(host: String?): Boolean {
+        val h = host?.trim()?.trim('[', ']')?.lowercase() ?: return false
+        if (h == "localhost" || h.endsWith(".local")) return true
+        val v4 = h.split('.')
+        if (v4.size == 4 && v4.all { p -> p.toIntOrNull()?.let { it in 0..255 } == true }) {
+            val (a, b) = v4[0].toInt() to v4[1].toInt()
+            return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b in 16..31)
+        }
+        return h == "::1" || h.startsWith("fc") || h.startsWith("fd")
+    }
+
     fun normalizeUrl(input: String?): String? {
         val raw = input?.trim() ?: return null
         if (raw.isEmpty()) return null

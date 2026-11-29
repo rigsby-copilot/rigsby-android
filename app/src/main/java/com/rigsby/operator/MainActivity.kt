@@ -28,11 +28,12 @@ import com.rigsby.operator.server.Enrollment
 import com.rigsby.operator.server.OperatorLog
 import com.rigsby.operator.server.OperatorService
 import com.rigsby.operator.server.ServerConfig
+import com.rigsby.operator.server.ServerProtocol
 import com.rigsby.operator.server.ServerLink
 
 /**
  * Sign in (once), start/stop Rigsby, and its status: like `rigsby setup | start | stop | status` on a laptop.
- * The server's URL is fixed in the build (ServerConfig). The phone never decides anything here.
+ * The server is the one you sign in to (ServerConfig; the built-in one is offered first). The phone never decides anything here.
  */
 class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
@@ -167,11 +168,11 @@ class MainActivity : Activity() {
 
     /** Email -> the server emails a 6-digit code -> type it -> the phone and server derive a shared key. */
     private fun signIn() {
-        val url = ServerConfig.url
-        if (url == null) {
-            AlertDialog.Builder(this).setMessage("This build has no valid server URL (RIGSBY_SERVER_URL).")
-                .setPositiveButton("OK", null).show()
-            return
+        val serverField = android.widget.EditText(this).apply {
+            setText(ServerConfig.url(this@MainActivity)?.let { ServerConfig.display(it) }.orEmpty())
+            hint = "https://your-rigsby-server"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            isSingleLine = true
         }
         val field = android.widget.EditText(this).apply {
             setText(pairing.email().orEmpty())
@@ -179,11 +180,28 @@ class MainActivity : Activity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
             isSingleLine = true
         }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(TextView(this@MainActivity).apply { text = "Server" })
+            addView(serverField)
+            addView(TextView(this@MainActivity).apply { text = "Email"; setPadding(0, dp(12), 0, 0) })
+            addView(field)
+        }
         AlertDialog.Builder(this)
             .setTitle("Sign in with email")
-            .setMessage("${ServerConfig.displayUrl} emails a 6-digit code to this address if it is on its profile.")
-            .setView(field)
-            .setPositiveButton("Send code") { _, _ -> runSignIn(url, field.text.toString().trim()) }
+            .setMessage("Your Rigsby server emails a 6-digit code to this address if it may sign in there. Use your own " +
+                "server's address, or keep the one shown.")
+            .setView(form)
+            .setPositiveButton("Send code") { _, _ ->
+                val url = try {
+                    ServerProtocol.cleanServerUrl(serverField.text.toString())
+                } catch (e: IllegalArgumentException) {
+                    AlertDialog.Builder(this).setMessage(e.message).setPositiveButton("OK") { _, _ -> signIn() }.show()
+                    return@setPositiveButton
+                }
+                runSignIn(url, field.text.toString().trim())
+            }
             .setNegativeButton("Cancel", null)
             .show()
     }
@@ -203,7 +221,7 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 result.onSuccess { key ->
-                    pairing.save(key, email)
+                    pairing.save(key, email, url)
                     pairingCodeText.text = "Signed in as $email (fingerprint ${RigsbyCrypto.keyId(key)})."
                     // Signed in once; Rigsby runs from now on until it is stopped here.
                     if (OperatorService.running) OperatorService.link?.reconnect() else OperatorService.start(this)
@@ -529,10 +547,10 @@ class MainActivity : Activity() {
         val now = System.currentTimeMillis()
         val rigsby = if (OperatorService.running) "running for ${span(now - OperatorService.startedAtMs)}" else "stopped"
         val server = when {
-            !OperatorService.running -> ServerConfig.displayUrl
+            !OperatorService.running -> ServerConfig.displayUrl(this)
             else -> when (ServerLink.state) {
-                ServerLink.State.CONNECTED -> "connected to ${ServerConfig.displayUrl}"
-                ServerLink.State.CONNECTING -> "connecting to ${ServerConfig.displayUrl}…"
+                ServerLink.State.CONNECTED -> "connected to ${ServerConfig.displayUrl(this)}"
+                ServerLink.State.CONNECTING -> "connecting to ${ServerConfig.displayUrl(this)}…"
                 ServerLink.State.WAITING -> "not connected (${ServerLink.detail}); retrying"
                 ServerLink.State.NOT_SET_UP -> ServerLink.detail ?: "not set up"
             }
