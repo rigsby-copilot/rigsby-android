@@ -3,6 +3,8 @@ package com.rigsby.operator.server
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class ServerProtocolTest {
@@ -19,6 +21,25 @@ class ServerProtocolTest {
         assertNull(ServerProtocol.normalizeUrl("wss://host/?token=x"))
         assertNull(ServerProtocol.normalizeUrl("wss://user:pw@host"))
         assertNull(ServerProtocol.normalizeUrl("wss://"))
+    }
+
+    @Test
+    fun serversTypedAtSignIn() {
+        assertEquals("wss://rigsby.example.com", ServerProtocol.cleanServerUrl("https://rigsby.example.com/"))
+        assertEquals("wss://rigsby.example.com:8770", ServerProtocol.cleanServerUrl("rigsby.example.com:8770"))   // encrypted by default
+        for (local in listOf("http://192.168.1.5:8770", "ws://10.0.2.2:8770", "http://172.20.0.4", "http://mac.local:8770",
+                             "http://localhost:8770", "http://127.0.0.1:8770")) {
+            assertTrue(local, ServerProtocol.cleanServerUrl(local).startsWith("ws://"))
+        }
+        for (bad in listOf("", "http://rigsby.example.com", "ws://8.8.8.8:8770", "http://172.32.0.1", "https://host/path",
+                           "ftp://host", "https://user:pw@host", "http://192.168.1.5.example.com")) {
+            try {
+                ServerProtocol.cleanServerUrl(bad)
+                fail("accepted $bad")
+            } catch (e: IllegalArgumentException) {
+                assertTrue(bad, !e.message.isNullOrBlank())
+            }
+        }
     }
 
     @Test

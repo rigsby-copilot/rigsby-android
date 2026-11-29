@@ -24,13 +24,17 @@ python3 install.py          # JDK 17+ and the Android SDK; ANDROID_SERIAL picks 
 
 Then, on the phone:
 
-1. **Sign in with email**: enter your email, then the code that arrives. Rigsby starts after signing in.
+1. **Sign in with email**: enter your Rigsby server's address (the built-in one is filled in; replace it
+   with your own server's, e.g. `https://rigsby.example.com`), your email, then the code that arrives.
+   Rigsby starts after signing in, and keeps using that server.
 2. **Open accessibility settings** and turn on Rigsby.
 3. For ride recording: **Atlas: record rides**, set your Atlas server's URL and token, allow location,
    and press Start.
 
-The Rigsby server the app signs in to is fixed when it's built: `RIGSBY_SERVER_URL` from the
-environment, or from this repository's `.env`, else the default server.
+The server filled in at sign-in is the one built in: `RIGSBY_SERVER_URL` from the environment, or from
+this repository's `.env`, else the default server. Any other server works: type its address when signing
+in. A bare host means `wss://`; plain `http://` / `ws://` are accepted only for this phone's own network
+(private addresses, `.local`, `localhost`), since the sign-in code crosses the connection.
 
 ## What it can do, and what it sends
 
