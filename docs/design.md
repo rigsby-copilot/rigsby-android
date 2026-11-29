@@ -180,7 +180,7 @@ The phone's copy of Rigsby's memory: a bare git repository (JGit 5.13) in the ap
 Push-to-talk on the phone.
 
 - **Starting it:** **Speak a command** in the app, the notification's **Speak** action, or the **Speak to Rigsby** Quick Settings tile. Each opens `VoiceCommandActivity`, an invisible activity.
-- **Transcribing:** the activity starts Android's speech recognizer (`RecognizerIntent`). The recognizer's own screen handles the microphone, so the app needs no microphone permission.
+- **Transcribing:** the activity runs Android's `SpeechRecognizer` in a small panel and keeps listening (starting a new session after each pause) until you tap **Done**, then sends everything it heard. It asks for the microphone permission once; if that is refused it falls back to the system recognizer screen (`RecognizerIntent`), which stops by itself when you stop speaking.
 - **Sending:** `PhoneVoice.send` keeps the transcript and nudges the server with a `voice` event. The server fetches the transcript with `/voice/outbox` and runs it like a laptop's voice command.
 - **Answers:** `/voice/started` (or why it didn't start) and `/voice/finished` show as toasts and in the activity log.
 - **Questions (`PhoneQuestions.kt`, `AnswerReceiver`):** a run started on the phone asks there. `/ui/ask` posts a notification on the high-importance "Rigsby questions" channel. A question has an inline reply box (`RemoteInput`) and Skip; an approval has Approve and Decline. The answer is kept for the server, the phone nudges `answer`, and the server collects it with `/ui/answer`. `/ui/ask_done` removes an unanswered one.

@@ -18,8 +18,9 @@ Setting up the phone app, speaking or typing commands, and the commands the serv
 ## Commands on the phone: speak or type
 
 Speak to Rigsby on the phone the way you hold Fn on a laptop. Use **Speak a command** in the app, the
-**Speak** action on Rigsby's notification, or the **Speak to Rigsby** Quick Settings tile. Android's
-speech recognizer transcribes what you say. Or use **Type a command** in the app and type it; typed
+**Speak** action on Rigsby's notification, or the **Speak to Rigsby** Quick Settings tile. Rigsby keeps listening, even through pauses, until you tap
+**Done** (or **Cancel**), and Android's speech recognizer transcribes what you say. The first time,
+allow the microphone. Or use **Type a command** in the app and type it; typed
 commands are taken exactly as written, not treated as possibly misheard speech. The text goes to the server, sealed like every command,
 and runs like a laptop's push-to-talk. The run shows on your laptops, and the phone tells you how it
 ended. If Rigsby needs an answer or an approval during the run, it asks on the phone with a
