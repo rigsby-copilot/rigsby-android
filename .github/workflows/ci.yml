@@ -1,5 +1,6 @@
 # Builds the app and runs its unit tests on every pull request and push to main. On a version tag
-# (v0.3.0), attaches the APK to a GitHub release.
+# (v0.3.0), signs the APK with the release key and attaches it to a GitHub release. Every release must have
+# the same signature (SIGNER), or phones can't update to it without uninstalling.
 name: CI
 
 on:
@@ -42,10 +43,28 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: apk
+      - name: Sign the APK with the release key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SIGNER: d6f299c664aa82a1eba747c41ded4eb6f2d2e40fd6f17a7f19bb027fdf810b75
+        run: |
+          set -euo pipefail
+          [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] || { echo "The signing secrets are not set"; exit 1; }
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          version=$("$tools/aapt" dump badging app-debug.apk | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "The app is $version, the tag is $GITHUB_REF_NAME"; exit 1; }
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/release.p12"' EXIT
+          printf %s "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          apk="rigsby-android-${GITHUB_REF_NAME}.apk"
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-key-alias rigsby \
+            --ks-pass env:KEYSTORE_PASSWORD --out "$apk" app-debug.apk
+          "$tools/apksigner" verify --print-certs "$apk" | grep "certificate SHA-256 digest: $SIGNER" > /dev/null \
+            || { echo "The APK is not signed with the release key"; exit 1; }
       - name: Attach the APK to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mv app-debug.apk "rigsby-android-${GITHUB_REF_NAME}.apk"
           gh release create "$GITHUB_REF_NAME" "rigsby-android-${GITHUB_REF_NAME}.apk" \
             --repo "$GITHUB_REPOSITORY" --title "Rigsby Android ${GITHUB_REF_NAME}" --generate-notes

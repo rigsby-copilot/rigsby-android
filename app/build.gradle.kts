@@ -21,8 +21,8 @@ android {
         applicationId = "com.rigsby.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.3.5"
+        versionCode = 9
+        versionName = "0.3.6"
         buildConfigField("String", "SERVER_URL", "\"$rigsbyServerUrl\"")
     }
 
