@@ -187,6 +187,10 @@ class CommandHandler(private val context: Context) {
         }
         "/screen/capture" -> ScreenCapturer.capture(RigsbyAccessibilityService.require())
         "/ui/tree" -> RouteResult.Json(UiTreeDumper.dump(RigsbyAccessibilityService.require()))
+        "/input/notifications" -> {
+            input().notifications()
+            RouteResult.Json(JSONObject())
+        }
         "/input/tap" -> {
             val x = req.requireInt("x")
             val y = req.requireInt("y")

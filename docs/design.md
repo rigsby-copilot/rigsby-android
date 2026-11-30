@@ -142,6 +142,9 @@ Input primitives in physical screen pixels.
 - `typeText(text, submit)` finds the focused input and refuses password fields (`password_field`) and non-editable fields. It uses `ACTION_SET_TEXT`, and if `submit` is set, `ACTION_IME_ENTER` (API 30+).
 - Error codes: `invalid_coordinates`, `invalid_duration`, `gesture_rejected`, `gesture_timeout`, `gesture_cancelled`, `no_focused_input`, `type_failed`, `submit_failed`, `unsupported`, `action_failed`.
 
+### `alerts/WhatsAppAlertService.kt`
+A notification listener, off until the user allows notification access. For a new, not silenced WhatsApp message while the phone is locked or its screen is off, it sends the server the nudge `whatsapp_message`, with no content. `MessageGate` drops re-posted notifications and sends at most one nudge per 30 s. `POST /input/notifications` opens the notification shade.
+
 ### `input/LockScreenUnlocker.kt`
 Draws the saved pattern in only two places, with one attempt per call. A failure pauses replay so the phone's attempt limit can't be used up.
 - `unlockLockScreen()` acquires a wake lock and looks for the pattern grid. If the clock screen hides it, it swipes up first. It draws the pattern and waits up to 3 s for the keyguard to clear. Errors: `pattern_view_not_found` (for example if the lock is a PIN), `unlock_failed` (which pauses replay).
