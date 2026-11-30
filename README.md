@@ -42,6 +42,8 @@ in. A bare host means `wss://`; plain `http://` / `ws://` are accepted only for 
   this phone's own key. The server can see the screen while a run works, and keeps a log of each run
   with screenshots.
 - Your unlock pattern, if you save one, stays on the phone; Rigsby uses it only for apps you allow.
+- **WhatsApp alerts on your laptop** (off until you allow notification access): when a message arrives while
+  the phone is locked, your laptops are told only that there is one, never the sender or text.
 - Atlas sends your GPS fixes only to the Atlas server you typed in, with your token.
 
 More in the [guide](docs/guide.md) and the [design notes](docs/design.md).

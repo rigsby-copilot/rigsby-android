@@ -126,6 +126,9 @@ class MainActivity : Activity() {
             val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
             com.rigsby.operator.clipboard.ClipboardShare.send(this, text)
         })
+        column.addView(button("WhatsApp alerts on your laptop") {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        })
         column.addView(button("Set unlock pattern") {
             startActivity(Intent(this, PatternSetupActivity::class.java))
         })
@@ -548,8 +551,9 @@ class MainActivity : Activity() {
             unlockStore.isPaused() -> "PAUSED after a failed unlock; set it again"
             else -> "saved (lock screen and apps' unlock prompts, each approved with your fingerprint on the laptop)"
         }
+        val whatsapp = if (com.rigsby.operator.alerts.WhatsAppAlertService.isAllowed(this)) "on" else "off (needs notification access)"
         statusText.text = "Rigsby: $rigsby\nServer: $server\nAccount: $account\nMemory: $memory\n" +
-            "Accessibility: $accessibility\nUnlock pattern: $pattern\nLast command: $last"
+            "Accessibility: $accessibility\nUnlock pattern: $pattern\nWhatsApp alerts: $whatsapp\nLast command: $last"
         serverButton.text = if (OperatorService.running) "Stop Rigsby" else "Start Rigsby"
         accountButton.text = if (pairing.keyId() == null) "Sign in with email" else "Sign out"
         logText.text = OperatorLog.snapshot().joinToString("\n")

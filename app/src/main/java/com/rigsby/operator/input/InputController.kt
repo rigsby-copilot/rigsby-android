@@ -5,6 +5,7 @@ import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.view.accessibility.AccessibilityNodeInfo
 import com.rigsby.operator.device.DeviceInfo
 import com.rigsby.operator.models.ApiException
@@ -67,6 +68,19 @@ class InputController(private val service: AccessibilityService) {
     fun back() = globalAction(AccessibilityService.GLOBAL_ACTION_BACK, "back")
 
     fun home() = globalAction(AccessibilityService.GLOBAL_ACTION_HOME, "home")
+
+    /** Opens the notification shade, like swiping down from the top (the screen is turned on first). */
+    @Suppress("DEPRECATION")
+    fun notifications() {
+        val power = service.getSystemService(PowerManager::class.java)
+        val lock = power.newWakeLock(
+            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+            "rigsby:notifications",
+        )
+        lock.acquire(5_000)
+        if (!power.isInteractive) Thread.sleep(800)
+        globalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS, "notifications")
+    }
 
     /** Replaces the text of the currently focused input field. Refuses password fields. */
     fun typeText(text: String, submit: Boolean) {
