@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.graphics.Rect
 import android.os.PowerManager
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.rigsby.operator.accessibility.RigsbyAccessibilityService
@@ -42,6 +43,8 @@ class LockScreenUnlocker(
             if (grid == null) {
                 throw ApiException("pattern_view_not_found", "No pattern grid on the lock screen (is the lock a PIN or password?)")
             }
+            grid = waitForSteadyGrid()
+                ?: throw ApiException("pattern_view_not_found", "The lock screen's pattern grid did not settle; nothing was drawn")
             drawPattern(pattern, grid)
             if (!waitUntil(3_000) { !keyguard.isKeyguardLocked }) failed("the phone is still locked")
             return JSONObject().put("unlocked", true).put("already_unlocked", false)
@@ -55,15 +58,14 @@ class LockScreenUnlocker(
         val app = appUnderPrompt()
             ?: throw ApiException("no_app_prompt", "No unlock prompt is showing over an app")
         val pattern = loadPattern()
-        var grid = findPatternGrid()
-        if (grid == null) {
+        if (findPatternGrid() == null) {
             // Biometric prompts start on fingerprint/face; switch them to the pattern.
             val switch = findCredentialSwitch()
                 ?: throw ApiException("pattern_view_not_found", "The prompt has no pattern option")
             switch.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            grid = waitFor(2_000) { findPatternGrid() }
-                ?: throw ApiException("pattern_view_not_found", "The prompt did not show a pattern grid")
         }
+        val grid = waitForSteadyGrid()
+            ?: throw ApiException("pattern_view_not_found", "The prompt did not show a steady pattern grid; nothing was drawn")
         // Re-check right before drawing: the app under the prompt must not have changed.
         if (appUnderPrompt() != app) throw ApiException("prompt_changed", "The prompt changed; not drawing")
         drawPattern(pattern, grid)
@@ -120,6 +122,32 @@ class LockScreenUnlocker(
 
     private fun findPatternGrid(): Rect? =
         findPatternNode()?.let { node -> Rect().also { node.getBoundsInScreen(it) } }
+
+    /**
+     * The pattern grid once it is ready for touches. A new prompt's grid is readable here tens of
+     * milliseconds before its window takes input; a gesture started in that gap goes to the window
+     * behind it in full, so the grid must first stay unchanged for [GRID_STEADY_MS].
+     */
+    private fun waitForSteadyGrid(): Rect? {
+        val steady = SteadyState<GridState>(GRID_STEADY_MS)
+        return waitFor(GRID_TIMEOUT_MS) {
+            steady.update(gridState(), SystemClock.uptimeMillis())
+        }?.bounds
+    }
+
+    private fun gridState(): GridState? {
+        val node = findPatternNode() ?: return null
+        val window = service.windows.firstOrNull { it.id == node.windowId }
+        return GridState(
+            bounds = Rect().also { node.getBoundsInScreen(it) },
+            windowId = node.windowId,
+            listed = window != null,
+            focused = window?.isFocused == true,
+        )
+    }
+
+    /** Any change (the window being replaced, listed or focused, or the grid moving) restarts the wait. */
+    private data class GridState(val bounds: Rect, val windowId: Int, val listed: Boolean, val focused: Boolean)
 
     /** The pattern grid, as AOSP and vendor (e.g. Samsung) prompts and lock screens name it. */
     private fun findPatternNode(): AccessibilityNodeInfo? {
@@ -184,6 +212,8 @@ class LockScreenUnlocker(
     }
 
     companion object {
+        private const val GRID_STEADY_MS = 600L
+        private const val GRID_TIMEOUT_MS = 5_000L
         private const val PROMPT_HOST = "com.android.systemui"
         // "Use pattern", "Use this pattern", "Use pattern instead", "Use screen lock", ...
         private val CREDENTIAL_LABEL = Regex("(?i)\\buse\\b.*\\b(pattern|pin|password|screen lock)\\b")
