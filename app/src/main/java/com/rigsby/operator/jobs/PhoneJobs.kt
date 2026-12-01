@@ -82,6 +82,7 @@ object PhoneJobs {
         append("Runs on: ${ranOn(job)}\n")
         append("Triggered by: ${job.optString("created_by").ifEmpty { "?" }}\n")
         job.optString("folder").takeIf { it.isNotEmpty() }?.let { append("Folder: $it\n") }
+        job.optString("repeat").takeIf { it.isNotEmpty() }?.let { append("Repeats: $it\n") }
         append("Job id: ${job.optString("id")}\n")
         if (job.optString("status") == "running") job.optString("progress").takeIf { it.isNotEmpty() }?.let { append("\nNow: $it\n") }
         job.optString("error").takeIf { it.isNotEmpty() }?.let { append("\nError: $it\n") }
