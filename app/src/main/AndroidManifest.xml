@@ -127,6 +127,16 @@
                 android:value="Connection to the user's own Rigsby server, which controls this phone for them" />
         </service>
 
+        <!-- Only while signing in: keeps the connection open while you read the emailed code in another app. -->
+        <service
+            android:name=".server.SignInService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the sign-in to the user's own Rigsby server open while they read the emailed code" />
+        </service>
+
         <service
             android:name=".accessibility.RigsbyAccessibilityService"
             android:exported="true"
