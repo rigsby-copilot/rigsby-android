@@ -30,6 +30,7 @@ import com.rigsby.operator.server.OperatorService
 import com.rigsby.operator.server.ServerConfig
 import com.rigsby.operator.server.ServerProtocol
 import com.rigsby.operator.server.ServerLink
+import com.rigsby.operator.server.SignInService
 
 /**
  * Sign in (once), start/stop Rigsby, and its status: like `rigsby setup | start | stop | status` on a laptop.
@@ -211,15 +212,21 @@ class MainActivity : Activity() {
     private fun runSignIn(url: String, email: String) {
         pairingCodeText.text = "Asking the server for a code…"
         val answers = java.util.concurrent.LinkedBlockingQueue<Optional<String>>()
+        // Keeps the network while the user is in their email app: Android 15 aborts a background app's sockets.
+        SignInService.start(applicationContext)
         Thread {
-            val result = runCatching {
-                Enrollment(url, email, "${Build.MANUFACTURER} ${Build.MODEL}").run(
-                    onCodeSent = { runOnUiThread { pairingCodeText.text = "Check $email for the code." } },
-                    askCode = { error ->
-                        runOnUiThread { askForCode(email, error, answers) }
-                        answers.take().orElse(null)
-                    },
-                )
+            val result = try {
+                runCatching {
+                    Enrollment(url, email, "${Build.MANUFACTURER} ${Build.MODEL}").run(
+                        onCodeSent = { runOnUiThread { pairingCodeText.text = "Check $email for the code." } },
+                        askCode = { error ->
+                            runOnUiThread { askForCode(email, error, answers) }
+                            answers.take().orElse(null)
+                        },
+                    )
+                }
+            } finally {
+                SignInService.stop(applicationContext)
             }
             runOnUiThread {
                 result.onSuccess { key ->
