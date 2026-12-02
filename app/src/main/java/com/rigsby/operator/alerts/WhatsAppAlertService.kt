@@ -32,10 +32,8 @@ class WhatsAppAlertService : NotificationListenerService() {
         }
     }
 
-    private fun isMessage(n: Notification): Boolean {
-        val skipped = Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT
-        return n.flags and skipped == 0 && n.category == Notification.CATEGORY_MESSAGE
-    }
+    private fun isMessage(n: Notification): Boolean =
+        MessageFilter.isMessage(n.flags, n.category, n.extras.getString(Notification.EXTRA_TEMPLATE))
 
     /** Muted chats and silenced channels. */
     private fun isSilent(key: String, rankingMap: RankingMap): Boolean {

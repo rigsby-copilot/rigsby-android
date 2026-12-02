@@ -22,6 +22,10 @@ or build it from this checkout and install it on a phone connected by USB (USB d
 python3 install.py          # JDK 17+ and the Android SDK; ANDROID_SERIAL picks the phone if several
 ```
 
+From 0.3.6, releases are signed with one key, so each installs over the last. Moving to 0.3.6 from an older
+release, or between a release and your own build, needs an uninstall first, which deletes the app's data
+(upload your rides before).
+
 Then, on the phone:
 
 1. **Sign in with email**: enter your Rigsby server's address (the built-in one is filled in; replace it

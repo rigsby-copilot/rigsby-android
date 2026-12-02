@@ -143,7 +143,7 @@ Input primitives in physical screen pixels.
 - Error codes: `invalid_coordinates`, `invalid_duration`, `gesture_rejected`, `gesture_timeout`, `gesture_cancelled`, `no_focused_input`, `type_failed`, `submit_failed`, `unsupported`, `action_failed`.
 
 ### `alerts/WhatsAppAlertService.kt`
-A notification listener, off until the user allows notification access. For a new, not silenced WhatsApp message while the phone is locked or its screen is off, it sends the server the nudge `whatsapp_message`, with no content. `MessageGate` drops re-posted notifications and sends at most one nudge per 30 s. `POST /input/notifications` opens the notification shade.
+A notification listener, off until the user allows notification access. For a new, not silenced WhatsApp message while the phone is locked or its screen is off, it sends the server the nudge `whatsapp_message`, with no content. `MessageFilter` takes chats by their MessagingStyle (WhatsApp gives them no category) and skips group summaries and calls. `MessageGate` drops re-posted notifications and sends at most one nudge per 30 s. `POST /input/notifications` opens the notification shade.
 
 ### `input/LockScreenUnlocker.kt`
 Draws the saved pattern in only two places, with one attempt per call. A failure pauses replay so the phone's attempt limit can't be used up.
